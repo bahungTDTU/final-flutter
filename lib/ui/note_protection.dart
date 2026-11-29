@@ -18,6 +18,7 @@ import '../data/api.dart';
 import 'app.dart';
 import 'design_system.dart';
 import 'attachments.dart';
+import 'live_editors.dart';
 import 'sharing.dart';
 
 enum ProtectionAction { enable, change, disable }
@@ -260,6 +261,7 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
     )..addListener(changed);
     document = NoteDocumentController(
       source: content,
+      collaborating: () => reader.serverGate && reader.note?.isShared == true,
       canEdit: () =>
           reader.active &&
           !reader.obscured &&
@@ -331,16 +333,19 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
   }
 
   Future<void> input() async {
-    debounce?.cancel();
+    final shared = reader.serverGate && reader.note?.isShared == true;
+    if (!shared) debounce?.cancel();
     try {
       await reader.edit(title.text, content.text);
     } catch (_) {
       return;
     }
-    debounce = Timer(
-      const Duration(milliseconds: 650),
-      () => unawaited(reader.flush()),
-    );
+    if (debounce?.isActive != true) {
+      debounce = Timer(
+        Duration(milliseconds: shared ? 300 : 650),
+        () => unawaited(reader.flush()),
+      );
+    }
   }
 
   Future<void> leave() async {
@@ -511,6 +516,11 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
+            if (editing &&
+                reader.serverGate &&
+                reader.canEdit &&
+                note?.isShared == true)
+              LiveEditors(controller: c, noteId: widget.id),
             if (note != null)
               IconButton(
                 tooltip: context.tr("Khóa lại"),
@@ -539,7 +549,7 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
                               "Nhập mật khẩu từng dùng cho bản nháp cục bộ. Không cấp quyền lên máy chủ.",
                             )
                           : context.tr(
-                              "Phiên tối đa 5 phút. Offline chỉ mở được bản đã tải và mã hóa trên thiết bị này.",
+                              "Ghi chú vẫn mở khi bạn ở đây và khóa lại khi bạn rời ứng dụng hoặc chuyển tab.",
                             ),
                     ),
                     const SizedBox(height: 24),

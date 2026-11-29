@@ -78,8 +78,10 @@ Outbox dùng op_id, note_id, base_revision và payload bất biến. Retry giữ
 operation để server nhận diện yêu cầu lặp. Client thử đồng bộ mỗi 15 giây
 hoặc khi người dùng bấm đồng bộ; nhãn được gửi trước ghi chú.
 UI phân biệt mất kết nối/Offline, chờ đồng bộ, lỗi đồng bộ và lỗi ghi local.
-Server trả 409 nếu revision đã thay đổi; client giữ chỉnh sửa để người dùng
-chọn bản server hoặc tạo bản phục hồi với UUID mới, không ghi đè bản server mới hơn.
+Khi hai người cùng sửa ghi chú chia sẻ, avatar hiện ở góc phải và thay đổi được
+gửi sau khoảng 300 ms. App kết hợp thay đổi văn bản từ cùng phiên bản gốc.
+Nếu hai người viết lại cùng đoạn, app giữ bản nháp để chọn bản server hoặc tạo bản riêng.
+Ghi chú đã mở khóa giữ mở trong lúc đọc hoặc sửa. Rời tab, ứng dụng hay màn hình ghi chú sẽ khóa lại.
 Mất quyền/khóa nguồn chuyển chỉnh sửa chưa gửi vào khu khôi phục mã hóa.
 Preferences có outbox riêng, server merge từng field và xử lý lặp theo op_id;
 last-server-accepted chỉ áp dụng preferences, không áp dụng nội dung ghi chú.

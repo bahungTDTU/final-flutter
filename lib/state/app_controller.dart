@@ -8,6 +8,7 @@ import '../data/api.dart';
 import '../data/local_store.dart';
 import '../data/realtime_feed.dart';
 import '../domain/note.dart';
+import '../domain/collaborative_text.dart';
 import '../domain/app_palette.dart';
 import '../domain/workspace.dart';
 import '../domain/note_plan.dart';
@@ -168,6 +169,7 @@ class AppController extends ChangeNotifier {
   set avatarError(String? value) => _avatar.error = value;
 
   Timer? _retry;
+  bool _liveSyncRequested = false;
   final _writes = WriteQueue();
   late final _vault = ProtectedVaultStore(local, _writes);
   Map<String, Map<String, dynamic>> get protectedVaults => _vault.records;
@@ -837,6 +839,7 @@ class AppController extends ChangeNotifier {
     String title,
     String content, {
     int? baseRevision,
+    Map<String, dynamic>? liveBase,
   }) async {
     if (user == null ||
         accessUnavailable.contains(id) ||
@@ -855,6 +858,7 @@ class AppController extends ChangeNotifier {
       'title': title,
       'content': content,
       'base_revision': baseRevision ?? draftBaseRevision(id, saved),
+      'live_base': ?liveBase,
     };
     await _persistDrafts();
   }
@@ -867,13 +871,20 @@ class AppController extends ChangeNotifier {
     List<String>? noteLabels,
     bool updatePin = false,
     int? baseRevision,
+    Map<String, dynamic>? liveBase,
   }) async {
     if (user == null) return;
     if (accessUnavailable.contains(id)) return;
     final existing = notes.where((n) => n.id == id).firstOrNull;
     if (existing?.locked == true || existing?.role == 'viewer') return;
     if (!validNote(title, content)) {
-      await draft(id, title, content, baseRevision: baseRevision);
+      await draft(
+        id,
+        title,
+        content,
+        baseRevision: baseRevision,
+        liveBase: liveBase,
+      );
       return;
     }
     final pin = updatePin ? pinnedAt : existing?.pinnedAt;
@@ -900,6 +911,7 @@ class AppController extends ChangeNotifier {
       title: title.trim(),
       content: content,
       revision: revision,
+      liveBase: liveBase,
       pinnedAt: pin,
       labels: selectedLabels,
     );
@@ -933,6 +945,7 @@ class AppController extends ChangeNotifier {
     required String title,
     required String content,
     required int revision,
+    Map<String, dynamic>? liveBase,
     required String? pinnedAt,
     required List<String> labels,
   }) async {
@@ -944,6 +957,8 @@ class AppController extends ChangeNotifier {
         'note_id': id,
         'kind': 'upsert',
         'base_revision': revision,
+        if (liveBase != null && liveBase['revision'] == revision)
+          'live_base': liveBase,
         'title': title,
         'content': content,
         'pinned_at': pinnedAt,
@@ -974,6 +989,7 @@ class AppController extends ChangeNotifier {
     await _persist();
     if (_disposed || generation != _generation) return;
     notifyListeners();
+    if (liveBase != null && _syncing) _liveSyncRequested = true;
     unawaited(synchronize());
   }
 
@@ -1043,12 +1059,82 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
+  bool _rebaseSharedQueue(Map<String, dynamic> rejected, dynamic detail) {
+    if (rejected['live_base'] is! Map ||
+        detail is! Map ||
+        detail['remote'] is! Map) {
+      return false;
+    }
+    var remote = Note.fromJson(
+      Map<String, dynamic>.from(detail['remote'] as Map),
+    );
+    final id = rejected['note_id'];
+    if (remote.id != id ||
+        remote.locked ||
+        !remote.isShared ||
+        remote.role == 'viewer') {
+      return false;
+    }
+    final chain = pending.where((op) => op['note_id'] == id).toList();
+    if (chain.isEmpty || chain.first['op_id'] != rejected['op_id']) {
+      return false;
+    }
+    final replacements = <String, Map<String, dynamic>>{};
+    var expected = rejected['base_revision'] as int;
+    for (final op in chain) {
+      final base = op['live_base'];
+      if (op['kind'] != 'upsert' ||
+          base is! Map ||
+          base['revision'] != expected ||
+          op['base_revision'] != expected) {
+        return false;
+      }
+      final merged = mergeEdit(base, op, remote);
+      if (merged == null ||
+          !validNote(merged['title'] as String, merged['content'] as String)) {
+        return false;
+      }
+      replacements[op['op_id'] as String] = {
+        ...op,
+        ...merged,
+        'op_id': uuid.v4(),
+        'base_revision': remote.revision,
+        'live_base': editBase(remote),
+        'pinned_at': remote.pinnedAt,
+        'labels': remote.labels,
+      };
+      remote = Note.fromJson({
+        ...remote.toJson(),
+        ...merged,
+        'revision': remote.revision + 1,
+      });
+      expected++;
+    }
+    final draft = drafts[id];
+    if (draft is Map) {
+      final base = draft['live_base'];
+      if (base is! Map || base['revision'] != expected) return false;
+      final merged = mergeEdit(base, draft, remote);
+      if (merged == null) return false;
+      drafts[id] = {
+        ...draft,
+        ...merged,
+        'base_revision': remote.revision,
+        'live_base': editBase(remote),
+      };
+    }
+    pending = [for (final op in pending) replacements[op['op_id']] ?? op];
+    notes = [for (final note in notes) note.id == id ? remote : note];
+    return true;
+  }
+
   Future<void> synchronize() async {
     if (_disposed || _syncing || user == null) return;
     _syncing = true;
     final generation = _generation, sessionToken = token!, userId = user!['id'];
     bool active() =>
         !_disposed && generation == _generation && user?['id'] == userId;
+    var retryMerged = false;
     try {
       // Never send an operation until its current local snapshot is durable.
       await _persist();
@@ -1114,13 +1200,17 @@ class AppController extends ChangeNotifier {
           continue;
         }
         try {
-          await api.call('POST', '/sync', token: sessionToken, body: op);
+          final body = Map<String, dynamic>.of(op)..remove('live_base');
+          await api.call('POST', '/sync', token: sessionToken, body: body);
           if (!active()) return;
           pending = pending.where((p) => p['op_id'] != op['op_id']).toList();
           await _persist();
         } on ApiException catch (e) {
           if (!active()) return;
-          if (e.status == 423) {
+          if (e.status == 409 && _rebaseSharedQueue(op, e.detail)) {
+            await _persist();
+            retryMerged = true;
+          } else if (e.status == 423) {
             final previous = notes.where((n) => n.id == id).firstOrNull;
             _archiveLocked(
               Note(
@@ -1281,6 +1371,9 @@ class AppController extends ChangeNotifier {
       _syncing = false;
       if (!_disposed) notifyListeners();
       _link.scheduleRefresh();
+      final followUp = retryMerged || _liveSyncRequested;
+      _liveSyncRequested = false;
+      if (followUp && active()) unawaited(synchronize());
     }
   }
 

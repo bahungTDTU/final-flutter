@@ -10,9 +10,9 @@ ghim/chia sẻ/khóa hiện đồng thời và giữ thứ tự ghim; không tr�
 số người nhận, danh tính hoặc thời điểm chia sẻ. Unpinned locked notes giữ thứ tự updated_at
 từ array server, không hiện timestamp; NOTE_LIST_ORDERING.md. Search/filter vẫn loại nội dung note khóa.
 
-Chạm thẻ khóa → nhập mật khẩu → mở phiên tối đa 5 phút. Sau mở khóa mới hiển thị nội dung,
+Chạm thẻ khóa rồi nhập mật khẩu. Ghi chú giữ mở khi người dùng ở lại màn hình, kể cả khi chỉ đọc. Chuyển tab trình duyệt, sang ứng dụng khác, đóng ghi chú hoặc bấm **Khóa lại** sẽ đóng phiên. Sau mở khóa mới hiển thị nội dung,
 nhãn, shared/pinned/role, người chia sẻ và thời gian nếu có. Owner/editor chọn **Chỉnh sửa**;
-tiêu đề/nội dung dùng cùng DocumentWorkspace với editor thường (từ09/10), autosave650ms và lưu bản nháp
+tiêu đề/nội dung dùng cùng DocumentWorkspace với editor thường, gom lượt sửa trong khoảng 300 ms cho ghi chú chia sẻ đang online, 650 ms cho các trường hợp khác và lưu bản nháp
 mã hóa ngay khi nhập. Owner sửa nhãn/ghim; editor sửa title/content; viewer chỉ đọc. **Đồng bộ bản nháp**
 retry khi có kết nối/grant. Không đưa protected content/draft/operation vào notes/drafts/outbox
 thường hoặc tìm kiếm; route giữ dữ liệu giải mã trong RAM.
@@ -64,10 +64,7 @@ note. Bản chưa copy tiếp tục được giữ và chặn overwrite; source 
 
 ## Đồng bộ và vòng đời
 
-Editor freeze base revision lúc mở. SSE thông báo không chứa nội dung nhạy cảm; reader
-GET lại qua grant. Clean content cập nhật live nhưng base không tự đổi: **Chỉnh sửa phiên bản
-mới** mở phiên edit mới. Dirty draft không bị ghi đè bởi realtime; 409 cho phép giữ bản riêng
-hoặc xác nhận dùng bản server vừa refetch. Không có OT/CRDT hay tự merge từng ký tự.
+Editor giữ phiên bản gốc của mỗi thay đổi. Khi nhận SSE, reader tải nội dung qua grant. Với ghi chú chia sẻ, reader dùng Delta để hợp nhất phần văn bản vừa gõ với bản mới có cùng gốc. Khi hai bên viết lại cùng đoạn hoặc bản nháp thiếu gốc, người dùng có thể giữ bản riêng hoặc chọn bản máy chủ. Ghi chú riêng tiếp tục dùng thao tác **Chỉnh sửa phiên bản mới** khi phiên bản gốc đã thay đổi.
 
 Immutable operation được ghi vào protected envelope trước send. Lost ack/reopen replay cùng
 op_id/payload; input mới đến trong lúc gửi giữ lại và chỉ nối revision từ ack của chính thao tác
@@ -76,10 +73,7 @@ enqueue, không ghi dữ liệu account A vào B. Back chờ local writes, thử
 write không báo durable thành công. Crash trước write đầu tiên/quota/eviction vẫn có thể mất input.
 
 Unlock/relock được serialize theo note/session kể cả request unlock chưa về khi đóng route.
-Epoch/account guard bỏ late response. Grant tối đa5 phút, poll15s bổ trợ SSE. Expiry, background,
-logout, quyền/protection thay đổi hoặc lỗi refresh che nội dung. Nút **Khóa lại** hủy grant của
-session này; các session khác giữ grant theo chính sách riêng. Mất mạng có thể khiến revoke RPC
-không đến server nhưng không kéo dài TTL cố định.
+Client kiểm tra tài khoản và phiên của từng phản hồi. Khi reader hiện ở foreground, client gia hạn grant mỗi phút, kể cả khi người dùng chưa gõ gì. Grant bỏ quên trên server hết hạn sau 5 phút kể từ lần xác nhận cuối. Mất kết nối tạm thời cho phép tiếp tục làm việc trên bản đã mở cục bộ. Server kiểm tra lại grant trước khi đồng bộ. Quyền bị thu hồi, mật khẩu đổi hoặc đăng xuất sẽ đóng phiên. Backend cũ vẫn áp dụng thời hạn trả về lúc mở khóa.
 
 Khi người dùng mở trình chọn tệp, ứng dụng che nội dung và giữ nguyên thời hạn phiên.
 Sau khi có kết quả chọn tệp và ứng dụng đã trở lại, reader kiểm tra lại quyền trên máy chủ.

@@ -643,7 +643,8 @@ const englishMessages = <String, String>{
   "Phiên tập trung": "Focus session",
   "Phiên tập trung hoàn tất": "Focus session complete",
   "Phiên tập trung · {0}": "Focus session · {0}",
-  "Phiên tối đa 5 phút. Offline chỉ mở được bản đã tải và mã hóa trên thiết bị này.": "Sessions last up to 5 minutes. Offline access requires a copy already downloaded and encrypted on this device.",
+  "Ghi chú vẫn mở khi bạn ở đây và khóa lại khi bạn rời ứng dụng hoặc chuyển tab.": "This note stays unlocked here and locks when you leave the app or switch tabs.",
+  "Đang chỉnh sửa: {0}": "Editing now: {0}",
   "Phiên xem đã đóng": "Reader session closed",
   "Phiên đã đóng hoặc ứng dụng đang ở nền.":
       "The session is closed or the app is in the background.",
