@@ -11,8 +11,10 @@ import '../domain/note.dart';
 import '../domain/app_palette.dart';
 import '../domain/workspace.dart';
 import '../domain/note_plan.dart';
-import '../domain/focus_session.dart';
 import '../domain/writing_tools.dart';
+import 'avatar_state.dart';
+import 'realtime_link.dart';
+import 'workspace_actions.dart';
 import 'label_catalogue.dart';
 import 'preferences_state.dart';
 
@@ -22,78 +24,23 @@ class AppController extends ChangeNotifier {
   final LocalStore local;
   final RealtimeFeed? realtime;
   final remoteChanges = ChangeNotifier();
-  RealtimeStatus realtimeStatus = RealtimeStatus.idle;
-  Timer? _realtimeRefresh;
-  bool _foreground = true, _realtimeDirty = false;
+  late final _link = RealtimeLink(
+    realtime,
+    disposed: () => _disposed,
+    signedIn: () => user != null,
+    session: () => (generation: _generation, token: token),
+    syncing: () => _syncing,
+    synchronize: () => synchronize(),
+    onExpired: () => logout(),
+    onSignal: () => remoteChanges.notifyListeners(),
+    onChanged: () => notifyListeners(),
+  );
+  RealtimeStatus get realtimeStatus => _link.status;
+  set realtimeStatus(RealtimeStatus value) => _link.status = value;
   bool get realtimeLive => realtimeStatus == RealtimeStatus.live;
-  bool get foreground => _foreground;
-  int realtimeSignals = 0;
-
-  void setForeground(bool value) {
-    if (_foreground == value || _disposed) return;
-    _foreground = value;
-    if (!value) {
-      realtime?.stop();
-      realtimeStatus = RealtimeStatus.idle;
-      _realtimeRefresh?.cancel();
-    } else {
-      _startRealtime();
-      // A client without SSE must catch up on resume rather than wait 15s.
-      if (realtime == null) unawaited(synchronize());
-    }
-    notifyListeners();
-  }
-
-  void _startRealtime() {
-    if (realtime == null ||
-        !_foreground ||
-        _disposed ||
-        user == null ||
-        token == null) {
-      return;
-    }
-    final generation = _generation, sessionToken = token;
-    bool active() =>
-        !_disposed &&
-        _foreground &&
-        _generation == generation &&
-        token == sessionToken;
-    realtime!.start(
-      sessionToken!,
-      onRefresh: () {
-        if (!active()) return;
-        realtimeSignals++;
-        _realtimeDirty = true;
-        remoteChanges.notifyListeners();
-        _scheduleRealtimeRefresh();
-      },
-      onExpired: () {
-        if (active()) unawaited(logout());
-      },
-      onState: (state) {
-        if (!active()) return;
-        realtimeStatus = state;
-        notifyListeners();
-      },
-    );
-  }
-
-  void _scheduleRealtimeRefresh() {
-    if (!_foreground ||
-        _disposed ||
-        !_realtimeDirty ||
-        user == null ||
-        _realtimeRefresh?.isActive == true) {
-      return;
-    }
-    _realtimeRefresh = Timer(const Duration(milliseconds: 100), () {
-      if (_syncing) {
-        return; // synchronize's finally drains a signal received in-flight.
-      }
-      _realtimeDirty = false;
-      unawaited(synchronize());
-    });
-  }
+  bool get foreground => _link.foreground;
+  int get realtimeSignals => _link.signals;
+  void setForeground(bool value) => _link.setForeground(value);
 
   final uuid = const Uuid();
   Map<String, dynamic>? user;
@@ -119,9 +66,6 @@ class AppController extends ChangeNotifier {
   Map<String, dynamic> drafts = {}, conflicts = {}, recoveries = {};
   Map<String, Map<String, dynamic>> protectedVaults = {};
   final accessUnavailable = <String>{};
-  Uint8List? avatarBytes;
-  int cachedAvatarRevision = 0;
-  String? avatarError;
   final _preferences = PreferencesState();
   final _labels = LabelCatalogue();
 
@@ -149,6 +93,14 @@ class AppController extends ChangeNotifier {
   bool labelNameExists(String name, [String? except]) =>
       _labels.exists(name, except);
   bool get labelsPending => pendingLabels.isNotEmpty;
+
+  final _avatar = AvatarState();
+  Uint8List? get avatarBytes => _avatar.bytes;
+  set avatarBytes(Uint8List? value) => _avatar.bytes = value;
+  int get cachedAvatarRevision => _avatar.revision;
+  set cachedAvatarRevision(int value) => _avatar.revision = value;
+  String? get avatarError => _avatar.error;
+  set avatarError(String? value) => _avatar.error = value;
 
   Timer? _retry;
   Future<void> _writes = Future.value();
@@ -289,10 +241,10 @@ class AppController extends ChangeNotifier {
     ready = true;
     notifyListeners();
     _retry = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (!_disposed && _foreground && user != null) unawaited(synchronize());
+      if (!_disposed && foreground && user != null) unawaited(synchronize());
     });
-    if (_foreground && user != null) unawaited(synchronize());
-    _startRealtime();
+    if (foreground && user != null) unawaited(synchronize());
+    _link.start();
   }
 
   Future<void> _loadAccount() async {
@@ -309,9 +261,7 @@ class AppController extends ChangeNotifier {
     recoveries = {};
     protectedVaults = {};
     _labels.reset();
-    avatarBytes = null;
-    cachedAvatarRevision = 0;
-    avatarError = null;
+    _avatar.reset();
     _preferences.reset();
     await _writes.catchError((_) {});
     if (_disposed || generation != _generation) return;
@@ -347,20 +297,7 @@ class AppController extends ChangeNotifier {
       notes = _labels.migrate(notes, user!['id'] as String, uuid);
     }
     _labels.rebuild();
-    final avatar = cached['avatar'];
-    if (avatar is Map) {
-      final revision = avatar['revision'];
-      cachedAvatarRevision = revision is int ? revision : 0;
-      final encoded = avatar['data'];
-      if (encoded is String) {
-        try {
-          avatarBytes = base64Decode(encoded);
-        } on FormatException {
-          // A missing image is fetched on sync even if the revision matches.
-          avatarBytes = null;
-        }
-      }
-    }
+    _avatar.restore(cached['avatar']);
     preferences = Map<String, dynamic>.from(
       cached['preferences'] as Map? ??
           user?['preferences'] as Map? ??
@@ -387,10 +324,7 @@ class AppController extends ChangeNotifier {
           .toList(),
       'conflicts': Map<String, dynamic>.from(conflicts),
       ..._labels.toCache(),
-      'avatar': {
-        'revision': cachedAvatarRevision,
-        'data': avatarBytes == null ? null : base64Encode(avatarBytes!),
-      },
+      'avatar': _avatar.toCache(),
       'preferences': Map<String, dynamic>.from(preferences),
     };
     return _queueWrite(() async {
@@ -594,9 +528,7 @@ class AppController extends ChangeNotifier {
       issuedToken = result['token'] as String;
       if (!active()) throw StateError('Tài khoản đã thay đổi.');
       generation = ++_generation;
-      realtime?.stop();
-      _realtimeRefresh?.cancel();
-      _realtimeDirty = false;
+      _link.reset();
       user = Map<String, dynamic>.from(result['user'] as Map);
       token = issuedToken;
       emailDelivery = register ? result['email_delivery'] as String? : null;
@@ -613,7 +545,7 @@ class AppController extends ChangeNotifier {
       }
       if (!active()) return false;
       online = true;
-      _startRealtime();
+      _link.start();
       unawaited(synchronize());
       return true;
     } catch (e) {
@@ -645,10 +577,7 @@ class AppController extends ChangeNotifier {
     accessUnavailable.clear();
     final oldToken = token;
     final generation = ++_generation;
-    realtime?.stop();
-    _realtimeRefresh?.cancel();
-    _realtimeDirty = false;
-    realtimeStatus = RealtimeStatus.idle;
+    _link.signOut();
     user = null;
     token = null;
     _hasAccountSnapshot = false;
@@ -660,9 +589,7 @@ class AppController extends ChangeNotifier {
     recoveries = {};
     protectedVaults = {};
     _labels.reset();
-    avatarBytes = null;
-    cachedAvatarRevision = 0;
-    avatarError = null;
+    _avatar.reset();
     _preferences.reset();
     error = null;
     emailDelivery = null;
@@ -724,194 +651,67 @@ class AppController extends ChangeNotifier {
       .where((n) => !n.locked && !accessUnavailable.contains(n.id))
       .toList();
 
+  late final _workspaceActions = WorkspaceActions(
+    edit: _editWorkspace,
+    visibleNotes: () => workspaceNotes,
+    labels: () => labels,
+    uuid: uuid,
+  );
+
   Future<void> saveNotePlan(
     String id, {
     PlanStage stage = PlanStage.planned,
     PlanPriority priority = PlanPriority.normal,
     String? dueDay,
-  }) => _editWorkspace((current) {
-    if (!workspaceNotes.any((n) => n.id == id)) {
-      throw StateError('Ghi chú không còn khả dụng.');
-    }
-    if (!validPlanDay(dueDay)) throw StateError('Ngày hạn không hợp lệ.');
-    if (!current.plans.containsKey(id) && current.plans.length >= 500) {
-      throw StateError('Tối đa 500 ghi chú trong kế hoạch.');
-    }
-    return current.copy(
-      plans: {
-        ...current.plans,
-        id: NotePlan(id, stage: stage, priority: priority, dueDay: dueDay),
-      },
-    );
-  });
-
-  Future<void> moveNotePlan(String id, PlanStage stage) =>
-      _editWorkspace((current) {
-        if (!workspaceNotes.any((n) => n.id == id)) {
-          throw StateError('Ghi chú không còn khả dụng.');
-        }
-        final plan = current.plans[id];
-        if (plan == null) throw StateError('Ghi chú đã được bỏ khỏi kế hoạch.');
-        return current.copy(plans: {...current.plans, id: plan.move(stage)});
-      });
-
-  Future<void> removeNotePlan(String id) => _editWorkspace(
-    (current) => current.copy(plans: {...current.plans}..remove(id)),
+  }) => _workspaceActions.saveNotePlan(
+    id,
+    stage: stage,
+    priority: priority,
+    dueDay: dueDay,
   );
-
+  Future<void> moveNotePlan(String id, PlanStage stage) =>
+      _workspaceActions.moveNotePlan(id, stage);
+  Future<void> removeNotePlan(String id) =>
+      _workspaceActions.removeNotePlan(id);
   Future<void> startFocus(
     int minutes, {
     bool breakTime = false,
     DateTime? now,
-  }) => _editWorkspace((current) {
-    if (![5, 15, 25, 50].contains(minutes) || (breakTime && minutes != 5)) {
-      throw StateError('Thời lượng không hợp lệ.');
-    }
-    if (current.focus.session != null) {
-      throw StateError('Hãy kết thúc phiên hiện tại trước khi bắt đầu.');
-    }
-    final clock = now ?? DateTime.now();
-    final session = FocusSession(
-      id: uuid.v4(),
-      breakTime: breakTime,
-      seconds: minutes * 60,
-      remainingSeconds: minutes * 60,
-      endsAtMs: clock.millisecondsSinceEpoch + minutes * 60000,
-    );
-    return current.copy(focus: current.focus.copy(session: session));
-  });
-
-  Future<void> changeFocus(
-    String id,
-    String action, {
-    DateTime? now,
-  }) => _editWorkspace((current) {
-    final focus = current.focus;
-    final session = focus.session;
-    if (session == null || session.id != id) return current;
-    final clock = now ?? DateTime.now();
-    if (session.running && session.remaining(clock) == 0) {
-      // Use the deadline, not the later reopen time, for daily statistics.
-      final records =
-          !session.breakTime && !focus.completed.any((v) => v.id == id)
-          ? [
-              FocusCompletion(id, session.endsAtMs!, session.seconds),
-              ...focus.completed,
-            ].take(100).toList()
-          : focus.completed;
-      return current.copy(
-        focus: focus.copy(clearSession: true, completed: records),
-      );
-    }
-    if (action == 'reset') {
-      return current.copy(focus: focus.copy(clearSession: true));
-    }
-    if (action == 'pause' && session.running) {
-      return current.copy(focus: focus.copy(session: session.pause(clock)));
-    }
-    if (action == 'resume' && !session.running) {
-      return current.copy(focus: focus.copy(session: session.resume(clock)));
-    }
-    if (action != 'finish') throw StateError('Thao tác đồng hồ không hợp lệ.');
-    return current;
-  });
-
-  Future<void> setFocusGoal(int goal) => _editWorkspace((current) {
-    if (goal < 1 || goal > 12) throw StateError('Mục tiêu từ 1 đến 12 phiên.');
-    return current.copy(focus: current.focus.copy(dailyGoal: goal));
-  });
-
-  Future<void> recordRecent(String id) => _editWorkspace((current) {
-    if (!workspaceNotes.any((n) => n.id == id)) return current;
-    return current.copy(
-      recent: [id, ...current.recent.where((v) => v != id)].take(20).toList(),
-    );
-  });
-
-  Future<void> toggleFavorite(String id) => _editWorkspace((current) {
-    if (!workspaceNotes.any((n) => n.id == id)) {
-      throw StateError('Ghi chú không còn khả dụng.');
-    }
-    final ids = {...current.favorites};
-    if (!ids.remove(id)) {
-      if (ids.length >= 500) {
-        throw StateError('Bạn đã có 500 ghi chú yêu thích.');
-      }
-      ids.add(id);
-    }
-    return current.copy(favorites: ids);
-  });
-
+  }) => _workspaceActions.startFocus(minutes, breakTime: breakTime, now: now);
+  Future<void> changeFocus(String id, String action, {DateTime? now}) =>
+      _workspaceActions.changeFocus(id, action, now: now);
+  Future<void> setFocusGoal(int goal) => _workspaceActions.setFocusGoal(goal);
+  Future<void> recordRecent(String id) => _workspaceActions.recordRecent(id);
+  Future<void> toggleFavorite(String id) =>
+      _workspaceActions.toggleFavorite(id);
   Future<void> saveWorkspaceView(
     String name,
     String query,
     Set<String> selectedLabels, {
     bool shared = false,
     String? id,
-  }) => _editWorkspace((current) {
-    if (name.trim().isEmpty ||
-        name.trim().length > 60 ||
-        query.length > 200 ||
-        selectedLabels.length > 30 ||
-        !selectedLabels.every(labels.contains)) {
-      throw StateError('Tên, từ khóa hoặc nhãn không hợp lệ.');
-    }
-    if (id == null && current.views.length >= 20) {
-      throw StateError('Tối đa 20 bộ sưu tập.');
-    }
-    if (id != null && !current.views.any((v) => v.id == id)) {
-      throw StateError('Bộ sưu tập đã bị xóa.');
-    }
-    final value = WorkspaceView(
-      id ?? uuid.v4(),
-      name.trim(),
-      query.trim(),
-      labels: selectedLabels,
-      shared: shared,
-    );
-    return current.copy(
-      views: [value, ...current.views.where((v) => v.id != value.id)],
-    );
-  });
-
-  Future<void> deleteWorkspaceView(String id) => _editWorkspace(
-    (current) =>
-        current.copy(views: current.views.where((v) => v.id != id).toList()),
+  }) => _workspaceActions.saveWorkspaceView(
+    name,
+    query,
+    selectedLabels,
+    shared: shared,
+    id: id,
   );
-
+  Future<void> deleteWorkspaceView(String id) =>
+      _workspaceActions.deleteWorkspaceView(id);
   Future<void> savePersonalTemplate(
     String title,
     String description,
     String content, {
     String? id,
-  }) => _editWorkspace((current) {
-    if (!validPortable(title, content) || description.trim().length > 140) {
-      throw StateError(
-        'Mẫu cần tiêu đề, nội dung hợp lệ và mô tả tối đa 140 ký tự.',
-      );
-    }
-    if (id == null && current.templates.length >= 30) {
-      throw StateError('Tối đa 30 mẫu riêng.');
-    }
-    if (id != null && !current.templates.any((v) => v.id == id)) {
-      throw StateError('Mẫu đã bị xóa.');
-    }
-    final value = NoteTemplate(
-      id ?? uuid.v4(),
-      title.trim(),
-      description.trim(),
-      content,
-    );
-    return current.copy(
-      templates: [value, ...current.templates.where((v) => v.id != value.id)],
-    );
-  });
-
-  Future<void> deletePersonalTemplate(String id) => _editWorkspace(
-    (current) => current.copy(
-      templates: current.templates.where((v) => v.id != id).toList(),
-    ),
+  }) => _workspaceActions.savePersonalTemplate(
+    title,
+    description,
+    content,
+    id: id,
   );
+  Future<void> deletePersonalTemplate(String id) =>
+      _workspaceActions.deletePersonalTemplate(id);
 
   Future<void> toggleWorkspaceTask(WorkspaceTask row) async {
     final current = workspaceNotes
@@ -1446,7 +1246,7 @@ class AppController extends ChangeNotifier {
     } finally {
       _syncing = false;
       if (!_disposed) notifyListeners();
-      _scheduleRealtimeRefresh();
+      _link.scheduleRefresh();
     }
   }
 
@@ -1675,44 +1475,19 @@ class AppController extends ChangeNotifier {
   }
 
   void _acceptProfile(Map<String, dynamic> profile) {
-    if ((profile['avatar_revision'] as int? ?? 0) <
-        (user?['avatar_revision'] as int? ?? 0)) {
-      profile['avatar_revision'] = user!['avatar_revision'];
-      profile['has_avatar'] = user!['has_avatar'];
-    }
-    user = profile;
+    user = AvatarState.mergeProfile(profile, user);
   }
 
   Future<void> refreshAvatar() async {
     if (user == null) return;
-    final generation = _generation,
-        revision = user!['avatar_revision'] as int? ?? 0;
-    if (user!['has_avatar'] != true) {
-      avatarBytes = null;
-      cachedAvatarRevision = revision;
-      avatarError = null;
-      return;
-    }
-    if (revision == cachedAvatarRevision && avatarBytes != null) return;
-    try {
-      final response = await api.binary(
-        'GET',
-        '/me/avatar?revision=$revision',
-        token: token!,
-      );
-      if (_disposed ||
-          generation != _generation ||
-          user?['avatar_revision'] != revision) {
-        return;
-      }
-      avatarBytes = response.bodyBytes;
-      cachedAvatarRevision = revision;
-      avatarError = null;
-    } catch (_) {
-      if (generation == _generation && !_disposed) {
-        avatarError = 'Chưa tải được ảnh mới; đang dùng ảnh trên thiết bị.';
-      }
-    }
+    final generation = _generation;
+    await _avatar.refresh(
+      api,
+      profile: user!,
+      token: token,
+      active: () => !_disposed && generation == _generation,
+      latest: () => user?['avatar_revision'],
+    );
   }
 
   Future<void> updateAvatar(Uint8List bytes, String contentType) async {
@@ -1768,8 +1543,7 @@ class AppController extends ChangeNotifier {
     _disposed = true;
     _generation++;
     _retry?.cancel();
-    _realtimeRefresh?.cancel();
-    realtime?.stop();
+    _link.dispose();
     remoteChanges.dispose();
     super.dispose();
   }
