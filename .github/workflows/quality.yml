@@ -31,6 +31,21 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
+  flutter-minimum-sdk:
+    name: Flutter minimum SDK (3.47.0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.47.0'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+
   backend-tests:
     name: Backend tests
     runs-on: ubuntu-24.04
