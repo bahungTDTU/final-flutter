@@ -91,6 +91,28 @@ class _AttachmentsDialogState extends State<AttachmentsDialog>
     }
   }
 
+  Future<void> pick() async {
+    final picker = widget.picker;
+    final pickingChanged = widget.onPickingChanged;
+    final epoch = session.epoch;
+    await pickingChanged?.call(true);
+    List<SelectedAttachment> files;
+    try {
+      files = await picker();
+    } finally {
+      // Also restore the reader when the platform picker fails or is cancelled.
+      await pickingChanged?.call(false);
+      if (mounted && pickingChanged != null && !session.active) {
+        if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
+      } else if (mounted && session.active && epoch != session.epoch) {
+        await session.refresh();
+      }
+    }
+    if (mounted && session.canEdit && files.isNotEmpty) {
+      setState(() => selected = files);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: session,
@@ -311,20 +333,7 @@ class _AttachmentsDialogState extends State<AttachmentsDialog>
                     ),
                   OutlinedButton.icon(
                     key: const Key('attachment-pick'),
-                    onPressed: busy
-                        ? null
-                        : () => action(() async {
-                            await widget.onPickingChanged?.call(true);
-                            List<SelectedAttachment> files;
-                            try {
-                              files = await widget.picker();
-                            } finally {
-                              await widget.onPickingChanged?.call(false);
-                            }
-                            if (mounted && session.active && files.isNotEmpty) {
-                              setState(() => selected = files);
-                            }
-                          }),
+                    onPressed: busy ? null : () => action(pick),
                     icon: const Icon(Icons.attach_file),
                     label: Text(context.tr("Chọn tệp")),
                   ),

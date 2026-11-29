@@ -308,6 +308,8 @@ repo công khai nên không ghi mật khẩu ở đây. Chỉ sửa bản nộp 
 - Gemini có thể trả quota/rate-limit; backend xử lý HTTP 429 thành AI_QUOTA.
   Không đảm bảo quota Free Tier hay khả dụng của model; AI chỉ đọc bản server đã lưu.
 - Chọn ảnh/video/tệp qua file_selector; chưa có luồng camera trực tiếp.
+- Với ghi chú chia sẻ đã khóa, người có quyền chỉnh sửa chọn ảnh rồi bấm “Tải tệp lên”.
+  Nếu phiên mở khóa hết hạn trong lúc chọn ảnh, hãy nhập lại mật khẩu ghi chú và chọn lại ảnh.
 - Tệp đính kèm cần online, chưa có durable media outbox hoặc replay offline.
 - Web dùng cơ chế lưu khóa của trình duyệt, không có bảo đảm bảo vệ tương đương
   keystore Android; mã hóa local không loại bỏ rủi ro XSS hoặc mất site storage.

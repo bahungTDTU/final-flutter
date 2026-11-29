@@ -66,6 +66,7 @@ class AttachmentSession extends ChangeNotifier {
 
   void hide(String message) {
     epoch++;
+    busy = false;
     files = [];
     error = message;
     if (!_disposed) notifyListeners();
@@ -95,7 +96,7 @@ class AttachmentSession extends ChangeNotifier {
     } catch (e) {
       if (!_disposed && attempt == epoch) failure(e);
     } finally {
-      busy = false;
+      if (attempt == epoch) busy = false;
       if (!_disposed) notifyListeners();
     }
   }

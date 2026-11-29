@@ -141,6 +141,7 @@ class Protection(BaseModel):
 
 class Unlock(BaseModel):
     password: str = Field(min_length=1, max_length=128)
+    include_note: bool = False
 
 
 class Share(BaseModel):
@@ -600,14 +601,17 @@ def create_app(db_path=None, *, email_delivery=None, ai_provider=None, start_ema
     @app.post('/notes/{note_id}/unlock')
     def unlock(note_id: str, body: Unlock, identity=Depends(authenticate)):
         with db() as conn:
-            note, _ = access(conn, note_id, identity, unlocked=False)
+            note, role = access(conn, note_id, identity, unlocked=False)
             valid = verify_note_password(conn, note, identity, body.password)
             if valid:
                 conn.execute('INSERT OR REPLACE INTO grants VALUES (?,?,?,?)',
                              (identity[1], note_id, note['protection_version'], time.time() + 300))
+                result = {'ok': True, 'expires_in': 300}
+                if body.include_note:
+                    result['note'] = serialize(conn, note, role, identity)
         if not valid:
             raise HTTPException(403, 'Note password incorrect')
-        return {'ok': True, 'expires_in': 300}
+        return result
 
     @app.post('/notes/{note_id}/lock')
     def relock(note_id: str, identity=Depends(authenticate)):

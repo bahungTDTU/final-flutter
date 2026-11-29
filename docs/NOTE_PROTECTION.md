@@ -81,9 +81,15 @@ logout, quyền/protection thay đổi hoặc lỗi refresh che nội dung. Nút
 session này; các session khác giữ grant theo chính sách riêng. Mất mạng có thể khiến revoke RPC
 không đến server nhưng không kéo dài TTL cố định.
 
-Ngoại lệ khi chọn tệp đã được người dùng khởi động: content bị che khi OS chooser mở; giữ
-lease có TTL cố định rồi GET revalidate role/protection trước trả giao diện. Không áp dụng ngoại
-lệ này cho background thông thường. Widget test mô phỏng lifecycle; Web có actual filechooser.
+Khi người dùng mở trình chọn tệp, ứng dụng che nội dung và giữ nguyên thời hạn phiên.
+Sau khi có kết quả chọn tệp và ứng dụng đã trở lại, reader kiểm tra lại quyền trên máy chủ.
+Nếu phiên còn hiệu lực, chủ ghi chú hoặc người có quyền chỉnh sửa có thể tải ảnh vừa chọn.
+Nếu phiên đã hết hạn, hộp đính kèm đóng để người dùng nhập lại mật khẩu và chọn lại ảnh.
+Chuyển sang ứng dụng khác ngoài luồng chọn tệp sẽ khóa lại ghi chú.
+
+Khi mở khóa online, client yêu cầu nội dung trong cùng phản hồi cấp phiên. Với backend cũ,
+client lấy nội dung bằng một GET tiếp theo. Khi mở lại, vault dùng bản mã đã xác thực nếu
+nội dung và metadata khớp và không có thay đổi đang chờ lưu.
 
 ## Kiểm chứng và giới hạn
 
