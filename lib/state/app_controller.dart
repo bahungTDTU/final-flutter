@@ -12,6 +12,9 @@ import '../domain/app_palette.dart';
 import '../domain/workspace.dart';
 import '../domain/note_plan.dart';
 import '../domain/writing_tools.dart';
+import 'protected_vault_store.dart';
+import 'recovery_archive.dart';
+import 'write_queue.dart';
 import 'avatar_state.dart';
 import 'realtime_link.dart';
 import 'workspace_actions.dart';
@@ -54,7 +57,6 @@ class AppController extends ChangeNotifier {
 
   bool ready = false, busy = false, online = true, _syncing = false;
   bool _disposed = false;
-  bool _localWriteFailed = false;
   bool _accountLoaded = true;
   bool _hasAccountSnapshot = false;
   bool sessionRemovalFailed = false;
@@ -64,7 +66,6 @@ class AppController extends ChangeNotifier {
   final _importCommits = <String, Completer<bool>>{};
   List<Map<String, dynamic>> pending = [];
   Map<String, dynamic> drafts = {}, conflicts = {}, recoveries = {};
-  Map<String, Map<String, dynamic>> protectedVaults = {};
   final accessUnavailable = <String>{};
   final _preferences = PreferencesState();
   final _labels = LabelCatalogue();
@@ -103,7 +104,11 @@ class AppController extends ChangeNotifier {
   set avatarError(String? value) => _avatar.error = value;
 
   Timer? _retry;
-  Future<void> _writes = Future.value();
+  final _writes = WriteQueue();
+  late final _vault = ProtectedVaultStore(local, _writes);
+  Map<String, Map<String, dynamic>> get protectedVaults => _vault.records;
+  set protectedVaults(Map<String, Map<String, dynamic>> value) =>
+      _vault.records = value;
   final Map<String, Future<void>> _grantCalls = {};
 
   // Also orders grants across readers when a route is closed and reopened.
@@ -161,7 +166,7 @@ class AppController extends ChangeNotifier {
   double get fontSize => _preferences.fontSize;
   bool hasPending(String id) => pending.any((op) => op['note_id'] == id);
   bool get syncing => _syncing;
-  bool get localWriteFailed => _localWriteFailed;
+  bool get localWriteFailed => _writes.failed;
 
   Future<void> changeNoteProtection(
     String id, {
@@ -247,12 +252,8 @@ class AppController extends ChangeNotifier {
     _link.start();
   }
 
-  Future<void> _loadAccount() async {
-    final generation = _generation;
-    final key = accountKey;
-    accessUnavailable.clear();
-    _accountLoaded = false;
-    _hasAccountSnapshot = false;
+  /// Forgets everything that belongs to the previous account.
+  void _resetAccountData() {
     notes = [];
     workspace = WorkspaceData();
     pending = [];
@@ -263,7 +264,16 @@ class AppController extends ChangeNotifier {
     _labels.reset();
     _avatar.reset();
     _preferences.reset();
-    await _writes.catchError((_) {});
+  }
+
+  Future<void> _loadAccount() async {
+    final generation = _generation;
+    final key = accountKey;
+    accessUnavailable.clear();
+    _accountLoaded = false;
+    _hasAccountSnapshot = false;
+    _resetAccountData();
+    await _writes.settled();
     if (_disposed || generation != _generation) return;
     final durable = await local.read(key);
     if (_disposed || generation != _generation) return;
@@ -278,10 +288,7 @@ class AppController extends ChangeNotifier {
         .toList();
     drafts = Map<String, dynamic>.from(cached['drafts'] as Map? ?? {});
     recoveries = Map<String, dynamic>.from(cached['recoveries'] as Map? ?? {});
-    protectedVaults = (cached['protected_vaults'] as Map? ?? {}).map(
-      (key, value) =>
-          MapEntry(key as String, Map<String, dynamic>.from(value as Map)),
-    );
+    _vault.restore(cached['protected_vaults']);
     accessUnavailable.addAll(
       recoveries.values
           .whereType<Map>()
@@ -363,7 +370,6 @@ class AppController extends ChangeNotifier {
     String account,
     Future<Map<String, dynamic>> Function() encrypt,
   ) {
-    final key = 'account:$account';
     final fallback = user?['id'] == account
         ? {
             'notes': notes.map((n) => n.toListingJson()).toList(),
@@ -375,64 +381,25 @@ class AppController extends ChangeNotifier {
             'workspace': workspace.toJson(),
           }
         : <String, dynamic>{};
-    final write = _queueWrite(() async {
-      final envelope = await encrypt();
-      final snapshot = await local.read(key) ?? fallback;
-      final records = Map<String, dynamic>.from(
-        snapshot['protected_vaults'] as Map? ?? {},
-      );
-      final old = records[id] as Map?;
-      records[id] = {
-        ...envelope,
-        if (old?['copy_id'] != null) 'copy_id': old!['copy_id'],
-      };
-      snapshot['protected_vaults'] = records;
-      await local.write(key, snapshot);
-      if (user?['id'] == account) {
-        protectedVaults = records.map(
-          (key, value) =>
-              MapEntry(key, Map<String, dynamic>.from(value as Map)),
-        );
-      }
-    });
+    final write = _vault.store(
+      id,
+      account,
+      encrypt,
+      fallback: fallback,
+      current: () => user?['id'] == account,
+    );
     return write.then((_) {
       if (user?['id'] == account && !_disposed) notifyListeners();
     });
   }
 
   Future<void> invalidateProtectedVault(String id, String account) =>
-      _queueWrite(() async {
-        final key = 'account:$account';
-        final snapshot = await local.read(key);
-        if (snapshot == null) return;
-        final records = Map<String, dynamic>.from(
-          snapshot['protected_vaults'] as Map? ?? {},
-        );
-        final previous = records[id] as Map?;
-        if (previous?['dirty'] == true) {
-          records[id] = {...previous!, 'recovery_only': true};
-        } else {
-          records.remove(id);
-        }
-        snapshot['protected_vaults'] = records;
-        await local.write(key, snapshot);
-        if (user?['id'] == account) {
-          protectedVaults = records.map(
-            (key, value) =>
-                MapEntry(key, Map<String, dynamic>.from(value as Map)),
-          );
-        }
-      });
+      _vault.invalidate(id, account, current: () => user?['id'] == account);
 
   Future<Map<String, dynamic>?> readProtectedEnvelope(
     String id,
     String account,
-  ) async {
-    await _writes.catchError((_) {});
-    final snapshot = await local.read('account:$account');
-    final value = (snapshot?['protected_vaults'] as Map?)?[id];
-    return value == null ? null : Map<String, dynamic>.from(value as Map);
-  }
+  ) => _vault.read(id, account);
 
   Future<String> copyProtectedDraft(
     String id,
@@ -455,48 +422,19 @@ class AppController extends ChangeNotifier {
     if (!drafts.containsKey(copyId) && !notes.any((n) => n.id == copyId)) {
       await draft(copyId, title, content);
     }
-    await _queueWrite(() async {
-      final key = 'account:$account';
-      final snapshot = await local.read(key);
-      if (snapshot == null) return;
-      final records = Map<String, dynamic>.from(
-        snapshot['protected_vaults'] as Map? ?? {},
-      );
-      final current = records[id] as Map?;
-      final copied =
-          (snapshot['drafts'] as Map?)?.containsKey(copyId) == true ||
-          (snapshot['notes'] as List? ?? []).any(
-            (n) => (n as Map)['id'] == copyId,
-          );
-      // A later keystroke must not be marked as copied by an older copy request.
-      if (!copied || current?['ciphertext'] != record['ciphertext']) return;
-      records[id] = {...current!, 'recovered_copy_id': copyId};
-      snapshot['protected_vaults'] = records;
-      await local.write(key, snapshot);
-      if (user?['id'] == account) {
-        protectedVaults = records.map(
-          (key, value) =>
-              MapEntry(key, Map<String, dynamic>.from(value as Map)),
-        );
-      }
-    });
+    await _vault.markCopied(
+      id,
+      account,
+      copyId,
+      record['ciphertext'],
+      current: () => user?['id'] == account,
+    );
     notifyListeners();
     return copyId;
   }
 
-  Future<void> _queueWrite(Future<void> Function() action) {
-    final write = _writes.catchError((_) {}).then((_) async {
-      try {
-        await action();
-        _localWriteFailed = false;
-      } catch (_) {
-        _localWriteFailed = true;
-        rethrow;
-      }
-    });
-    _writes = write;
-    return write;
-  }
+  Future<void> _queueWrite(Future<void> Function() action) =>
+      _writes.run(action);
 
   Future<bool> authenticate({
     required bool register,
@@ -581,16 +519,7 @@ class AppController extends ChangeNotifier {
     user = null;
     token = null;
     _hasAccountSnapshot = false;
-    notes = [];
-    workspace = WorkspaceData();
-    pending = [];
-    drafts = {};
-    conflicts = {};
-    recoveries = {};
-    protectedVaults = {};
-    _labels.reset();
-    _avatar.reset();
-    _preferences.reset();
+    _resetAccountData();
     error = null;
     emailDelivery = null;
     notifyListeners();
@@ -1236,7 +1165,7 @@ class AppController extends ChangeNotifier {
       }
     } catch (_) {
       if (active()) {
-        if (_localWriteFailed) {
+        if (_writes.failed) {
           error = 'Chưa ghi được dữ liệu trên thiết bị. Giữ ứng dụng mở và thử đồng bộ lại.';
         } else {
           online = false;
@@ -1250,63 +1179,35 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  void _archiveLocked(Note locked) {
-    final id = locked.id;
-    final localNote = notes.where((n) => n.id == id && !n.locked).firstOrNull;
-    final draft = drafts[id] as Map?;
-    final lastEdit = pending
-        .where((op) => op['note_id'] == id && op['kind'] == 'upsert')
-        .lastOrNull;
-    if (draft != null || lastEdit != null) {
-      recoveries = {
-        ...recoveries,
-        uuid.v4(): {
-          'source_id': id,
-          'title':
-              draft?['title'] ?? lastEdit?['title'] ?? localNote?.title ?? '',
-          'content':
-              draft?['content'] ??
-              lastEdit?['content'] ??
-              localNote?.content ??
-              '',
-          'saved_at': DateTime.now().toUtc().toIso8601String(),
-        },
-      };
-    }
-    drafts = Map<String, dynamic>.from(drafts)..remove(id);
-    pending = pending.where((op) => op['note_id'] != id).toList();
-    conflicts = Map<String, dynamic>.from(conflicts)..remove(id);
-    notes = notes.any((n) => n.id == id)
-        ? notes.map((n) => n.id == id ? locked : n).toList()
-        : [...notes, locked];
+  LocalEdits get _edits => (
+    notes: notes,
+    pending: pending,
+    drafts: drafts,
+    conflicts: conflicts,
+    recoveries: recoveries,
+  );
+
+  void _adopt(LocalEdits edits) {
+    notes = edits.notes;
+    pending = edits.pending;
+    drafts = edits.drafts;
+    conflicts = edits.conflicts;
+    recoveries = edits.recoveries;
   }
 
-  /// Keep only the user's unsent edit in the existing encrypted recovery vault.
+  void _archiveLocked(Note locked) =>
+      _adopt(archiveLocked(_edits, locked, newId: uuid.v4));
+
   void _archiveAccessLoss(String id, {required String reason, Note? remote}) {
-    final draft = drafts[id] as Map?;
-    final edit = pending
-        .where((op) => op['note_id'] == id && op['kind'] == 'upsert')
-        .lastOrNull;
-    if (draft != null || edit != null) {
-      recoveries = {
-        ...recoveries,
-        uuid.v4(): {
-          'source_id': id,
-          'title': draft?['title'] ?? edit?['title'] ?? '',
-          'content': draft?['content'] ?? edit?['content'] ?? '',
-          'reason': reason,
-          'saved_at': DateTime.now().toUtc().toIso8601String(),
-        },
-      };
-    }
-    drafts = Map<String, dynamic>.from(drafts)..remove(id);
-    pending = pending.where((op) => op['note_id'] != id).toList();
-    conflicts = Map<String, dynamic>.from(conflicts)..remove(id);
-    notes = remote == null
-        ? notes.where((n) => n.id != id).toList()
-        : notes.any((n) => n.id == id)
-        ? notes.map((n) => n.id == id ? remote : n).toList()
-        : [...notes, remote];
+    _adopt(
+      archiveAccessLoss(
+        _edits,
+        id,
+        reason: reason,
+        remote: remote,
+        newId: uuid.v4,
+      ),
+    );
     if (remote == null) accessUnavailable.add(id);
   }
 
