@@ -13,6 +13,8 @@ import '../domain/workspace.dart';
 import '../domain/note_plan.dart';
 import '../domain/focus_session.dart';
 import '../domain/writing_tools.dart';
+import 'label_catalogue.dart';
+import 'preferences_state.dart';
 
 class AppController extends ChangeNotifier {
   AppController(this.api, this.local, {this.realtime});
@@ -114,34 +116,40 @@ class AppController extends ChangeNotifier {
   WorkspaceData workspace = WorkspaceData();
   final _importCommits = <String, Completer<bool>>{};
   List<Map<String, dynamic>> pending = [];
-  List<Map<String, dynamic>> pendingPreferences = [];
   Map<String, dynamic> drafts = {}, conflicts = {}, recoveries = {};
   Map<String, Map<String, dynamic>> protectedVaults = {};
   final accessUnavailable = <String>{};
-  List<String> labels = [];
-  Map<String, Map<String, dynamic>> labelCatalogue = {}, remoteLabels = {};
-  List<Map<String, dynamic>> pendingLabels = [];
-  Map<String, dynamic> labelConflicts = {};
   Uint8List? avatarBytes;
   int cachedAvatarRevision = 0;
   String? avatarError;
-  String labelName(String id, [Note? note]) =>
-      labelCatalogue[id]?['name'] as String? ?? note?.labelNames[id] ?? id;
-  List<String> noteLabelIds(Note note) => note.labels
-      .where((id) => labelCatalogue[id]?['deleted'] != true)
-      .toList();
-  bool labelNameExists(String name, [String? except]) => labels.any(
-    (id) =>
-        id != except &&
-        labelName(id).toLowerCase() == name.trim().toLowerCase(),
-  );
+  final _preferences = PreferencesState();
+  final _labels = LabelCatalogue();
+
+  Map<String, dynamic> get preferences => _preferences.values;
+  set preferences(Map<String, dynamic> value) => _preferences.values = value;
+  List<Map<String, dynamic>> get pendingPreferences => _preferences.pending;
+  set pendingPreferences(List<Map<String, dynamic>> value) =>
+      _preferences.pending = value;
+
+  List<String> get labels => _labels.labels;
+  set labels(List<String> value) => _labels.labels = value;
+  Map<String, Map<String, dynamic>> get labelCatalogue => _labels.catalogue;
+  set labelCatalogue(Map<String, Map<String, dynamic>> value) =>
+      _labels.catalogue = value;
+  Map<String, Map<String, dynamic>> get remoteLabels => _labels.remote;
+  set remoteLabels(Map<String, Map<String, dynamic>> value) =>
+      _labels.remote = value;
+  List<Map<String, dynamic>> get pendingLabels => _labels.pending;
+  set pendingLabels(List<Map<String, dynamic>> value) =>
+      _labels.pending = value;
+  Map<String, dynamic> get labelConflicts => _labels.conflicts;
+  set labelConflicts(Map<String, dynamic> value) => _labels.conflicts = value;
+  String labelName(String id, [Note? note]) => _labels.name(id, note);
+  List<String> noteLabelIds(Note note) => _labels.visibleIds(note);
+  bool labelNameExists(String name, [String? except]) =>
+      _labels.exists(name, except);
   bool get labelsPending => pendingLabels.isNotEmpty;
-  Map<String, dynamic> preferences = {
-    'grid': true,
-    'dark': false,
-    'font_size': 16.0,
-    'locale': 'vi',
-  };
+
   Timer? _retry;
   Future<void> _writes = Future.value();
   final Map<String, Future<void>> _grantCalls = {};
@@ -173,7 +181,7 @@ class AppController extends ChangeNotifier {
   }
 
   String get accountKey => 'account:${user!['id']}';
-  bool get grid => preferences['grid'] as bool? ?? true;
+  bool get grid => _preferences.grid;
   String _publicLocale = 'vi';
   String get language => user == null
       ? _publicLocale
@@ -197,8 +205,8 @@ class AppController extends ChangeNotifier {
       ? AppPalette.atelier
       : AppPalette.parse(preferences['palette']);
 
-  bool get dark => preferences['dark'] as bool? ?? false;
-  double get fontSize => (preferences['font_size'] as num? ?? 16).toDouble();
+  bool get dark => _preferences.dark;
+  double get fontSize => _preferences.fontSize;
   bool hasPending(String id) => pending.any((op) => op['note_id'] == id);
   bool get syncing => _syncing;
   bool get localWriteFailed => _localWriteFailed;
@@ -296,25 +304,15 @@ class AppController extends ChangeNotifier {
     notes = [];
     workspace = WorkspaceData();
     pending = [];
-    pendingPreferences = [];
     drafts = {};
     conflicts = {};
     recoveries = {};
     protectedVaults = {};
-    labels = [];
-    labelCatalogue = {};
-    remoteLabels = {};
-    pendingLabels = [];
-    labelConflicts = {};
+    _labels.reset();
     avatarBytes = null;
     cachedAvatarRevision = 0;
     avatarError = null;
-    preferences = {
-      'grid': true,
-      'dark': false,
-      'font_size': 16.0,
-      'locale': 'vi',
-    };
+    _preferences.reset();
     await _writes.catchError((_) {});
     if (_disposed || generation != _generation) return;
     final durable = await local.read(key);
@@ -342,27 +340,13 @@ class AppController extends ChangeNotifier {
           )
           .map((r) => r['source_id'] as String),
     );
-    pendingPreferences = (cached['pending_preferences'] as List? ?? [])
-        .map((op) => Map<String, dynamic>.from(op as Map))
-        .toList();
+    _preferences.restorePending(cached['pending_preferences']);
     conflicts = Map<String, dynamic>.from(cached['conflicts'] as Map? ?? {});
-    labels = (cached['labels'] as List? ?? []).cast<String>();
-    labelCatalogue = (cached['label_catalogue'] as Map? ?? {}).map(
-      (key, value) =>
-          MapEntry(key as String, Map<String, dynamic>.from(value as Map)),
-    );
-    remoteLabels = (cached['remote_labels'] as Map? ?? {}).map(
-      (key, value) =>
-          MapEntry(key as String, Map<String, dynamic>.from(value as Map)),
-    );
-    pendingLabels = (cached['pending_labels'] as List? ?? [])
-        .map((op) => Map<String, dynamic>.from(op as Map))
-        .toList();
-    labelConflicts = Map<String, dynamic>.from(
-      cached['label_conflicts'] as Map? ?? {},
-    );
-    if (cached['label_catalogue'] == null) _migrateLocalLabels();
-    _rebuildLabels();
+    _labels.restore(cached);
+    if (cached['label_catalogue'] == null) {
+      notes = _labels.migrate(notes, user!['id'] as String, uuid);
+    }
+    _labels.rebuild();
     final avatar = cached['avatar'];
     if (avatar is Map) {
       final revision = avatar['revision'];
@@ -380,7 +364,7 @@ class AppController extends ChangeNotifier {
     preferences = Map<String, dynamic>.from(
       cached['preferences'] as Map? ??
           user?['preferences'] as Map? ??
-          {'grid': true, 'dark': false, 'font_size': 16.0, 'locale': 'vi'},
+          PreferencesState.defaults(),
     );
     _accountLoaded = true;
   }
@@ -402,17 +386,7 @@ class AppController extends ChangeNotifier {
           .map((op) => Map<String, dynamic>.from(op))
           .toList(),
       'conflicts': Map<String, dynamic>.from(conflicts),
-      'labels': List<String>.from(labels),
-      'label_catalogue': labelCatalogue.map(
-        (key, value) => MapEntry(key, Map<String, dynamic>.from(value)),
-      ),
-      'remote_labels': remoteLabels.map(
-        (key, value) => MapEntry(key, Map<String, dynamic>.from(value)),
-      ),
-      'pending_labels': pendingLabels
-          .map((op) => Map<String, dynamic>.from(op))
-          .toList(),
-      'label_conflicts': Map<String, dynamic>.from(labelConflicts),
+      ..._labels.toCache(),
       'avatar': {
         'revision': cachedAvatarRevision,
         'data': avatarBytes == null ? null : base64Encode(avatarBytes!),
@@ -681,25 +655,15 @@ class AppController extends ChangeNotifier {
     notes = [];
     workspace = WorkspaceData();
     pending = [];
-    pendingPreferences = [];
     drafts = {};
     conflicts = {};
     recoveries = {};
     protectedVaults = {};
-    labels = [];
-    labelCatalogue = {};
-    remoteLabels = {};
-    pendingLabels = [];
-    labelConflicts = {};
+    _labels.reset();
     avatarBytes = null;
     cachedAvatarRevision = 0;
     avatarError = null;
-    preferences = {
-      'grid': true,
-      'dark': false,
-      'font_size': 16.0,
-      'locale': 'vi',
-    };
+    _preferences.reset();
     error = null;
     emailDelivery = null;
     notifyListeners();
@@ -1309,9 +1273,7 @@ class AppController extends ChangeNotifier {
         );
         if (!active()) return;
         preferencesSubmitted = true;
-        pendingPreferences = pendingPreferences
-            .where((p) => p['op_id'] != op['op_id'])
-            .toList();
+        _preferences.acknowledge(op['op_id']);
         await _persist();
         if (!active()) return;
       }
@@ -1322,18 +1284,14 @@ class AppController extends ChangeNotifier {
           : profile;
       if (!active()) return;
       _acceptProfile(Map<String, dynamic>.from(latestProfile as Map));
-      preferences = {
-        'grid': true,
-        'dark': false,
-        'font_size': 16.0,
-        'locale': 'vi',
-        ...Map<String, dynamic>.from(user!['preferences'] as Map? ?? {}),
-      };
-      for (final op in pendingPreferences) {
-        preferences.addAll(Map<String, dynamic>.from(op)..remove('op_id'));
-      }
+      _preferences.applyServer(user!['preferences'] as Map?);
       if (user!['schema_version'] == 2) {
-        await _syncLabels(sessionToken, active);
+        await _labels.synchronize(
+          api,
+          sessionToken,
+          active: active,
+          persist: _persist,
+        );
         if (!active()) return;
       }
       for (final op in List<Map<String, dynamic>>.from(pending)) {
@@ -1661,146 +1619,14 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> setPreferences(Map<String, dynamic> changes) async {
-    if (user == null) return;
-    if (changes.isEmpty ||
-        changes.keys.any(
-          (key) =>
-              !['grid', 'dark', 'font_size', 'locale', 'palette'].contains(key),
-        ) ||
-        changes.entries.any(
-          (entry) => entry.key == 'palette'
-              ? !AppPalette.accepts(entry.value)
-              : entry.key == 'locale'
-              ? !['vi', 'en'].contains(entry.value)
-              : entry.key == 'font_size'
-              ? entry.value is! num ||
-                    !(entry.value as num).isFinite ||
-                    entry.value < 14 ||
-                    entry.value > 24
-              : entry.value is! bool,
-        )) {
-      throw ArgumentError('Invalid preferences');
-    }
-    changes = Map<String, dynamic>.from(changes)
-      ..removeWhere((key, value) => preferences[key] == value);
-    if (changes.isEmpty) return;
-    preferences = {...preferences, ...changes};
-    pendingPreferences = [
-      ...pendingPreferences,
-      {'op_id': uuid.v4(), ...changes},
-    ];
+    if (user == null || !_preferences.queue(changes, uuid.v4)) return;
     await _persist();
     notifyListeners();
     unawaited(synchronize());
   }
 
-  void _migrateLocalLabels() {
-    final names = {
-      ...labels,
-      ...notes
-          .where((n) => n.role == 'owner' && !n.locked)
-          .expand((n) => n.labels),
-    };
-    final mapping = <String, String>{};
-    for (final name in names.where((name) => name.trim().isNotEmpty)) {
-      final id =
-          'legacy_${uuid.v5(Namespace.url.value, '${user!['id']}\u0000${name.trim()}').replaceAll('-', '')}';
-      mapping[name] = id;
-      labelCatalogue[id] = {
-        'id': id,
-        'name': name.trim(),
-        'revision': 1,
-        'deleted': false,
-      };
-      pendingLabels.add({
-        'op_id': uuid.v4(),
-        'label_id': id,
-        'base_revision': 0,
-        'kind': 'upsert',
-        'name': name.trim(),
-      });
-    }
-    notes = notes
-        .map(
-          (note) => note.role != 'owner' || note.locked
-              ? note
-              : Note.fromJson({
-                  ...note.toJson(),
-                  'labels': note.labels
-                      .map((name) => mapping[name] ?? name)
-                      .toList(),
-                }),
-        )
-        .toList();
-    // v1 note operations remain byte-for-byte unchanged for idempotent replay.
-  }
-
-  void _rebuildLabels() {
-    labels =
-        labelCatalogue.entries
-            .where((e) => e.value['deleted'] != true)
-            .map((e) => e.key)
-            .toList()
-          ..sort((a, b) => labelName(a).compareTo(labelName(b)));
-  }
-
-  Future<void> _syncLabels(String sessionToken, bool Function() active) async {
-    for (final op in List<Map<String, dynamic>>.from(pendingLabels)) {
-      final id = op['label_id'] as String;
-      if (!active()) return;
-      if (labelConflicts.containsKey(id) ||
-          !pendingLabels.any((p) => p['op_id'] == op['op_id'])) {
-        continue;
-      }
-      try {
-        await api.call('POST', '/labels/sync', token: sessionToken, body: op);
-        if (!active()) return;
-        pendingLabels = pendingLabels
-            .where((p) => p['op_id'] != op['op_id'])
-            .toList();
-        await _persist();
-      } on ApiException catch (e) {
-        if (!active()) return;
-        if ([404, 409, 422].contains(e.status)) {
-          labelConflicts[id] = {'status': e.status, 'detail': e.detail};
-          await _persist();
-        } else {
-          rethrow;
-        }
-      }
-    }
-    final remote =
-        await api.call('GET', '/labels', token: sessionToken) as List;
-    if (!active()) return;
-    remoteLabels = {
-      for (final row in remote)
-        row['id'] as String: Map<String, dynamic>.from(row as Map),
-    };
-    labelCatalogue = remoteLabels.map(
-      (key, value) => MapEntry(key, Map<String, dynamic>.from(value)),
-    );
-    for (final op in pendingLabels) {
-      final id = op['label_id'] as String;
-      labelCatalogue[id] = {
-        'id': id,
-        'name': op['name'] ?? labelCatalogue[id]?['name'] ?? '',
-        'revision': (op['base_revision'] as int) + 1,
-        'deleted': op['kind'] == 'delete',
-      };
-    }
-    _rebuildLabels();
-  }
-
-  String? validateLabelName(String value, [String? except]) {
-    final name = value.trim();
-    if (name.isEmpty ||
-        name.runes.length > 60 ||
-        RegExp(r'[\x00-\x1f\x7f]').hasMatch(name)) {
-      return 'Dùng 1–60 ký tự cho tên nhãn';
-    }
-    if (labelNameExists(name, except)) return 'Nhãn này đã tồn tại';
-    return null;
-  }
+  String? validateLabelName(String value, [String? except]) =>
+      _labels.validate(value, except);
 
   Future<void> _labelChange(String id, String kind, String name) async {
     if (user == null) return;
@@ -1808,32 +1634,7 @@ class AppController extends ChangeNotifier {
       throw ArgumentError(validateLabelName(name, id));
     }
     final generation = _generation;
-    var revision = labelCatalogue[id]?['revision'] as int? ?? 0;
-    if (labelConflicts.containsKey(id)) {
-      // Explicit new user edit retires the conflicted immutable operation.
-      revision = remoteLabels[id]?['revision'] as int? ?? 0;
-      pendingLabels = pendingLabels
-          .where((op) => op['label_id'] != id)
-          .toList();
-      labelConflicts.remove(id);
-    }
-    pendingLabels = [
-      ...pendingLabels,
-      {
-        'op_id': uuid.v4(),
-        'label_id': id,
-        'base_revision': revision,
-        'kind': kind,
-        'name': name.trim(),
-      },
-    ];
-    labelCatalogue[id] = {
-      'id': id,
-      'name': name.trim(),
-      'revision': revision + 1,
-      'deleted': kind == 'delete',
-    };
-    _rebuildLabels();
+    _labels.change(id, kind, name, uuid.v4);
     await _persist();
     if (generation != _generation || _disposed) return;
     notifyListeners();
@@ -1851,67 +1652,18 @@ class AppController extends ChangeNotifier {
       throw StateError('Chờ đồng bộ xong rồi chọn lại');
     }
     final generation = _generation;
-    final previousPending = pending,
-        previousNotes = notes,
-        previousPendingLabels = pendingLabels;
-    final previousCatalogue = Map<String, Map<String, dynamic>>.from(
-      labelCatalogue,
-    );
-    final previousConflicts = Map<String, dynamic>.from(labelConflicts);
-    if (remoteLabels[id] == null) {
-      final detail = (labelConflicts[id] as Map?)?['detail'];
-      final duplicate = detail is Map ? detail['duplicate'] as Map? : null;
-      final replacement = duplicate?['id'] as String?;
-      final target = remoteLabels[replacement];
-      final nextId = target?['deleted'] == false ? replacement : null;
-      final affected = pending
-          .where((op) => (op['labels'] as List? ?? []).contains(id))
-          .map((op) => op['note_id'] as String)
-          .toSet();
-      for (final noteId in affected) {
-        final group = pending.where((op) => op['note_id'] == noteId).toList();
-        final latest = Map<String, dynamic>.from(group.last);
-        latest['op_id'] = uuid.v4();
-        latest['base_revision'] = group.first['base_revision'];
-        latest['labels_format'] = 'ids';
-        latest['labels'] = (latest['labels'] as List? ?? [])
-            .cast<String>()
-            .map((value) => value == id ? nextId : value)
-            .whereType<String>()
-            .toSet()
-            .toList();
-        pending = [...pending.where((op) => op['note_id'] != noteId), latest];
-        notes = notes
-            .map(
-              (note) => note.id != noteId
-                  ? note
-                  : Note.fromJson({
-                      ...note.toJson(),
-                      'labels': latest['labels'],
-                      'revision': (latest['base_revision'] as int) + 1,
-                    }),
-            )
-            .toList();
-      }
-    }
-    pendingLabels = pendingLabels.where((op) => op['label_id'] != id).toList();
-    labelConflicts.remove(id);
-    if (remoteLabels[id] == null) {
-      labelCatalogue.remove(id);
-    } else {
-      labelCatalogue[id] = Map<String, dynamic>.from(remoteLabels[id]!);
-    }
-    _rebuildLabels();
+    final previousPending = pending, previousNotes = notes;
+    final restoreLabels = _labels.checkpoint();
+    final rewritten = _labels.useRemote(id, pending, notes, uuid.v4);
+    pending = rewritten.operations;
+    notes = rewritten.notes;
     try {
       await _persist();
     } catch (_) {
       if (generation == _generation) {
         pending = previousPending;
         notes = previousNotes;
-        pendingLabels = previousPendingLabels;
-        labelCatalogue = previousCatalogue;
-        labelConflicts = previousConflicts;
-        _rebuildLabels();
+        restoreLabels();
       }
       rethrow;
     }
