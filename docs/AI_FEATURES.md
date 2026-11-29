@@ -144,8 +144,25 @@ không phải thu hồi tức thì dữ liệu trên máy mất mạng hay chố
   tóm tắt prefix rồi coi là toàn bộ note.
 - Q&A tối đa 1000 authorized/unlocked notes, tổng 2 triệu ký tự; vượt trả 413.
   Không parse attachments/media/OCR; yêu cầu hiện tại dùng title/content note.
-- Google timeout 45s; client AI 55s; output JSON ≤64 KiB, text ≤8000 ký tự.
-  API thường giữ timeout cũ. Không auto retry inference hoặc chuyển model/provider trả phí.
+- Gemini: connect 6s, read 18s, write/pool 6s; mỗi lần thử có deadline tổng 22s
+  bằng I/O bất đồng bộ có thể hủy, bao gồm chờ headers và đọc body nhỏ giọt.
+  Timeout đọc của httpx áp dụng cho từng thao tác đọc, không phải tổng response;
+  deadline riêng ngăn nhiều lần đọc kéo dài vô hạn. Tối đa hai lần thử là 44s,
+  chừa khoảng 11s trong timeout client AI 55s cho xử lý route và truyền mạng.
+  Output JSON ≤64 KiB, text ≤8000 ký tự; API thường giữ timeout cũ.
+- Tự retry đúng một lần với `ConnectError`, `ConnectTimeout`, `ReadTimeout`
+  hoặc hết deadline khi chưa nhận HTTP status. Đã nhận status thì không retry,
+  kể cả timeout đọc body; 429/4xx/5xx giữ nguyên ánh xạ lỗi. Hết thời gian trả
+  504 `AI_TIMEOUT`; lỗi kết nối sau hai lần trả 502 `AI_PROVIDER_ERROR`.
+  Retry sau read timeout có thể tốn thêm một lượt quota Gemini vì lần trước
+  có thể đã được Google xử lý. Một request người dùng chỉ tính app budget một lần
+  và giữ cùng semaphore; kiểm tra ACL trước/sau inference vẫn giữ nguyên.
+  Không chuyển model/provider hoặc tự fallback IPv4; `GEMINI_IPV6=1` buộc cả
+  hai lần dùng transport IPv6 (`local_address='::'`).
+- Log lỗi ghi loại exception/status, pha, số lần thử và thời gian đã trôi;
+  không ghi exception message, key, câu hỏi hay nội dung ghi chú.
+  Chưa có log Azure chứng minh nguyên nhân lỗi lần bấm đầu; thay đổi này giới hạn
+  thời gian chờ và bổ sung chẩn đoán, không xác nhận giả thuyết kết nối IPv6 bị treo.
 - SQLite durable counters: 6 requests/phút/account, 40/ngày/account, 200/ngày/application.
   Count cả provider errors để hạn chế retry storm. Tối đa 2 inference cùng lúc/process.
   Đây là app budgets, không phải quota/billing guarantee của Google. Project Free tier
