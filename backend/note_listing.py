@@ -10,7 +10,7 @@ def list_visible_notes(conn, user_id):
                CASE WHEN COALESCE(n.password, '') = '' THEN n.title END AS title,
                CASE WHEN COALESCE(n.password, '') = '' THEN n.content END AS content,
                CASE WHEN n.owner_id=? THEN 'owner' ELSE s.role END AS role,
-               s.shared_at, u.name AS owner_name, u.email AS owner_email,
+               s.shared_at, s.seen_at, u.name AS owner_name, u.email AS owner_email,
                (SELECT COUNT(*) FROM shares recipients WHERE recipients.note_id=n.id) AS shared_count
         FROM notes n
         JOIN users u ON u.id=n.owner_id
@@ -64,5 +64,6 @@ def list_visible_notes(conn, user_id):
         else:
             item['shared_by'] = {'id': note['owner_id'], 'name': note['owner_name'], 'email': note['owner_email']}
             item['shared_at'] = note['shared_at']
+            item['share_seen'] = note['seen_at'] is not None
         result.append(item)
     return result

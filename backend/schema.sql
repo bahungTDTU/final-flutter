@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS notes (
 );
 CREATE TABLE IF NOT EXISTS shares (
  note_id TEXT NOT NULL REFERENCES notes(id), user_id TEXT NOT NULL REFERENCES users(id),
- role TEXT NOT NULL CHECK(role IN ('viewer','editor')), shared_at TEXT NOT NULL,
+ role TEXT NOT NULL CHECK(role IN ('viewer','editor')), shared_at TEXT NOT NULL, seen_at TEXT NULL,
  PRIMARY KEY(note_id,user_id)
 );
 CREATE TABLE IF NOT EXISTS grants (

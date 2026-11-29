@@ -62,6 +62,70 @@ class AppController extends ChangeNotifier {
   bool sessionRemovalFailed = false;
   int _generation = 0;
   List<Note> notes = [];
+  final _pendingShareSeen = <String>{};
+  final _localShareSeen = <String>{};
+  final _lockedUnseenShares = <String>{};
+
+  bool isShareUnseen(Note note) =>
+      note.role != 'owner' &&
+      !_localShareSeen.contains(note.id) &&
+      (note.locked
+          ? _lockedUnseenShares.contains(note.id)
+          : note.shareSeen == false);
+
+  int get unseenSharedCount => notes.where(isShareUnseen).length;
+
+  Future<void> markShareSeen(String id) async {
+    final note = notes.where((n) => n.id == id).firstOrNull;
+    if (user == null || note == null || !isShareUnseen(note)) return;
+    _localShareSeen.add(id);
+    _pendingShareSeen.add(id);
+    if (!note.locked) {
+      notes = notes
+          .map(
+            (n) => n.id == id
+                ? Note.fromListingJson({
+                    ...n.toListingJson(),
+                    'share_seen': true,
+                  })
+                : n,
+          )
+          .toList();
+    }
+    notifyListeners();
+    final generation = _generation;
+    try {
+      await _persist();
+    } catch (_) {
+      // Cosmetic state can remain in memory if local storage is unavailable.
+    }
+    if (_disposed || generation != _generation) return;
+    await _sendShareSeen(
+      id,
+      token!,
+      () => !_disposed && generation == _generation,
+    );
+  }
+
+  Future<void> _sendShareSeen(
+    String id,
+    String session,
+    bool Function() active,
+  ) async {
+    try {
+      await api.markShareSeen(id, token: session);
+      if (active()) _pendingShareSeen.remove(id);
+    } on ApiException catch (e) {
+      if (active() && e.status == 404) {
+        _pendingShareSeen.remove(id);
+        _localShareSeen.remove(id);
+        _lockedUnseenShares.remove(id);
+      }
+    } catch (_) {
+      // A cosmetic acknowledgement must not block note sync. Retry next cycle.
+    }
+  }
+
   WorkspaceData workspace = WorkspaceData();
   final _importCommits = <String, Completer<bool>>{};
   List<Map<String, dynamic>> pending = [];
@@ -254,6 +318,9 @@ class AppController extends ChangeNotifier {
 
   /// Forgets everything that belongs to the previous account.
   void _resetAccountData() {
+    _pendingShareSeen.clear();
+    _localShareSeen.clear();
+    _lockedUnseenShares.clear();
     notes = [];
     workspace = WorkspaceData();
     pending = [];
@@ -900,6 +967,7 @@ class AppController extends ChangeNotifier {
         sharedByName: existing?.sharedByName,
         sharedByEmail: existing?.sharedByEmail,
         sharedAt: existing?.sharedAt,
+        shareSeen: existing?.shareSeen,
       ),
       ...notes.where((n) => n.id != id),
     ];
@@ -1088,12 +1156,49 @@ class AppController extends ChangeNotifier {
           }
         }
       }
+      for (final id in _pendingShareSeen.toList()) {
+        await _sendShareSeen(id, sessionToken, active);
+        if (!active()) return;
+      }
+      // Only retire ACKs predating this read; a tap during GET stays optimistic.
+      final acknowledgedShares = _localShareSeen.difference(_pendingShareSeen);
       final remote =
           await api.call('GET', '/notes', token: sessionToken) as List;
       if (!active()) return;
       final incoming = remote
           .map((n) => Note.fromListingJson(Map<String, dynamic>.from(n as Map)))
           .toList();
+      _localShareSeen.removeAll(
+        acknowledgedShares.where(
+          (id) => !incoming.any((n) => n.id == id && n.locked),
+        ),
+      );
+      if (incoming.any((n) => n.locked && n.role != 'owner')) {
+        try {
+          final notifications = await api.call(
+            'GET',
+            '/me/share-notifications',
+            token: sessionToken,
+          ) as List;
+          if (!active()) return;
+          _localShareSeen.removeAll(acknowledgedShares);
+          _lockedUnseenShares
+            ..clear()
+            ..addAll(
+              notifications
+                  .where(
+                    (row) =>
+                        row['share_seen'] == false || row['share_seen'] == 0,
+                  )
+                  .map((row) => row['note_id'] as String),
+            );
+        } catch (_) {
+          if (!active()) return;
+          // Leave the last neutral notification state available offline.
+        }
+      } else {
+        _lockedUnseenShares.clear();
+      }
       final incomingById = {for (final note in incoming) note.id: note};
       final localStateIds = {
         ...drafts.keys,

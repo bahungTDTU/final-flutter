@@ -25,6 +25,7 @@ import 'password_dialog.dart';
 import 'note_protection.dart';
 import 'avatar_editor.dart';
 import 'sharing.dart';
+import 'share_notification_badge.dart';
 import 'ai.dart';
 import 'writing_studio.dart';
 import 'workspace.dart';
@@ -78,6 +79,23 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  Set<String> observedUnseen = {};
+  String? notificationNoteId;
+  Object? notificationSignature;
+
+  Object? shareSignature(String id) {
+    final note = c.notes.where((n) => n.id == id).firstOrNull;
+    return note == null
+        ? null
+        : (
+            c.user?['id'],
+            note.locked,
+            note.role,
+            note.locked ? null : note.sharedByName,
+            c.isShareUnseen(note),
+          );
+  }
+
   String query = '';
   final search = TextEditingController();
   final searchFocus = FocusNode();
@@ -92,6 +110,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     observedView = captureView();
+    observedUnseen = c.notes.where(c.isShareUnseen).map((n) => n.id).toSet();
     c.addListener(controllerChanged);
   }
 
@@ -113,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (c.error != null) c.online,
     c.emailDelivery,
     c.recoveries.length,
+    c.unseenSharedCount,
     c.protectedVaults.values.any((v) => v['dirty'] == true),
     for (final id in c.drafts.keys) ('draft', id),
     for (final id
@@ -126,6 +146,48 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   void controllerChanged() {
+    final unseen = c.notes.where(c.isShareUnseen).map((n) => n.id).toSet();
+    final added = unseen.difference(observedUnseen);
+    observedUnseen = unseen;
+    final account = c.user?['id'];
+    // Rebuild notification content from current ACL/protection state. Never
+    // retain an owner's identity in a SnackBar after remote lock or revoke.
+    if (mounted &&
+        notificationNoteId != null &&
+        notificationSignature != shareSignature(notificationNoteId!)) {
+      ScaffoldMessenger.of(context).removeCurrentSnackBar();
+      notificationNoteId = null;
+    }
+    if (added.isNotEmpty && routeCurrent) {
+      final id = added.first;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || account != c.user?['id'] || !routeCurrent) return;
+        final note = c.notes.where((n) => n.id == id).firstOrNull;
+        if (note == null || !c.isShareUnseen(note)) return;
+        notificationNoteId = id;
+        notificationSignature = shareSignature(id);
+        ScaffoldMessenger.of(context).removeCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              note.locked
+                  ? context.tr('Bạn có một ghi chú mới được chia sẻ')
+                  : context.tr('{0} vừa chia sẻ một ghi chú với bạn', [
+                      note.sharedByName ?? context.tr('Chủ sở hữu'),
+                    ]),
+            ),
+            action: SnackBarAction(
+              label: context.tr('Mở'),
+              onPressed: () {
+                if (account != c.user?['id']) return;
+                final current = c.notes.where((n) => n.id == id).firstOrNull;
+                if (current != null) open(note: current);
+              },
+            ),
+          ),
+        );
+      });
+    }
     // Source changes also purge private widgets retained behind a route.
     final sourceChanged = listingCache.invalidateSource(
       c.user?['id'] as String?,
@@ -169,6 +231,7 @@ class _HomeScreenState extends State<HomeScreen> {
       oldWidget.controller.removeListener(controllerChanged);
       listingCache.clear();
       observedView = captureView();
+      observedUnseen = c.notes.where(c.isShareUnseen).map((n) => n.id).toSet();
       c.addListener(controllerChanged);
     }
   }
@@ -184,6 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void open({Note? note, String? draftId}) {
+    if (note != null) unawaited(c.markShareSeen(note.id));
     if (note?.locked == true) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
@@ -596,7 +660,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     destinations: List.generate(
                       3,
                       (i) => NavigationDestination(
-                        icon: Icon(icons[i]),
+                        icon: ShareNotificationBadge(
+                          count: i == 1 ? c.unseenSharedCount : 0,
+                          child: Icon(icons[i]),
+                        ),
                         label: context.tr(destinations[i]),
                       ),
                     ),
@@ -608,6 +675,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   children: [
                     if (sidebar)
                       DeskMasthead(
+                        unseenSharedCount: c.unseenSharedCount,
                         destinations: destinations
                             .map((s) => context.tr(s))
                             .toList(),
@@ -640,7 +708,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               destinations: List.generate(
                                 3,
                                 (i) => NavigationRailDestination(
-                                  icon: Icon(icons[i]),
+                                  icon: ShareNotificationBadge(
+                                    count: i == 1 ? c.unseenSharedCount : 0,
+                                    child: Icon(icons[i]),
+                                  ),
                                   label: Text(context.tr(destinations[i])),
                                 ),
                               ),
@@ -1374,6 +1445,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     context.tr("Đã ghim"),
                     icon: Icons.push_pin_outlined,
                     tone: palette.tones[4],
+                  ),
+                if (c.isShareUnseen(note))
+                  MetadataPill(
+                    context.tr('Mới'),
+                    icon: Icons.fiber_new_outlined,
                   ),
                 if (note.isShared)
                   Tooltip(

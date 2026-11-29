@@ -3,6 +3,7 @@ import '../l10n/app_strings.dart';
 import 'package:flutter/material.dart';
 
 import 'design_system.dart';
+import 'share_notification_badge.dart';
 
 /// The app destinations stay in one masthead; tools live beside the library.
 class DeskMasthead extends StatelessWidget {
@@ -15,12 +16,14 @@ class DeskMasthead extends StatelessWidget {
     required this.avatar,
     required this.onAccount,
     required this.onQuickFind,
+    this.unseenSharedCount = 0,
   });
   final List<String> destinations;
   final int selected;
   final ValueChanged<int> onSelected;
   final Widget create, avatar;
   final VoidCallback onAccount, onQuickFind;
+  final int unseenSharedCount;
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -38,6 +41,7 @@ class DeskMasthead extends StatelessWidget {
             const SizedBox(width: 36),
             Expanded(
               child: DeskDestinationStrip(
+                unseenSharedCount: unseenSharedCount,
                 destinations: destinations,
                 selected: selected,
                 onSelected: onSelected,
@@ -70,8 +74,10 @@ class DeskDestinationStrip extends StatelessWidget {
     required this.destinations,
     required this.selected,
     required this.onSelected,
+    this.unseenSharedCount = 0,
   });
   final List<String> destinations;
+  final int unseenSharedCount;
   final int selected;
   final ValueChanged<int> onSelected;
   static const icons = [
@@ -195,6 +201,8 @@ class DeskDestinationStrip extends StatelessWidget {
                             ),
                             const SizedBox(width: 8),
                             Expanded(child: Text(context.tr(destinations[i]))),
+                            if (i == 1 && unseenSharedCount > 0)
+                              ShareNotificationBadge(count: unseenSharedCount),
                             const SizedBox(width: 6),
                             ExcludeSemantics(
                               child: SizedBox(

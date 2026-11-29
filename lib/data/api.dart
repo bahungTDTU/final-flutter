@@ -22,6 +22,10 @@ class Api {
   final http.Client client;
   final Duration requestTimeout;
 
+  Future<void> markShareSeen(String noteId, {required String token}) async {
+    await call('POST', '/notes/$noteId/shares/seen', token: token);
+  }
+
   Future<http.Response> _send(
     http.AbortableRequest request,
     Completer<void> abort,
