@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../domain/note.dart';
+import '../domain/collaborative_text.dart';
+import 'live_editors.dart';
 import '../domain/writing_tools.dart';
 import '../state/focus_session.dart';
 import '../state/app_controller.dart';
@@ -38,6 +40,7 @@ class _EditorScreenState extends State<EditorScreen>
   String feedback = 'Sẵn sàng';
   bool canLeave = false, dirty = false;
   int baseRevision = 0;
+  Map<String, dynamic>? liveBase;
   int editVersion = 0;
   Future<void>? flushing;
   bool focusMode = false;
@@ -72,6 +75,11 @@ class _EditorScreenState extends State<EditorScreen>
     existedAtOpen = note != null;
     baseRevision = c.draftBaseRevision(widget.id, note);
     final draft = c.drafts[widget.id] as Map?;
+    if (note != null && note.isShared && note.role != 'viewer') {
+      liveBase =
+          draft?['live_base'] as Map<String, dynamic>? ??
+          (baseRevision == note.revision ? editBase(note) : null);
+    }
     title = TextEditingController(
       text: draft?['title'] as String? ?? note?.title ?? '',
     );
@@ -81,6 +89,7 @@ class _EditorScreenState extends State<EditorScreen>
     document = NoteDocumentController(
       source: content,
       canEdit: () => canWrite,
+      collaborating: () => liveBase != null && canWrite,
       onChanged: () => unawaited(input()),
     );
     dirty = draft != null;
@@ -95,6 +104,12 @@ class _EditorScreenState extends State<EditorScreen>
   void changed() {
     final note = c.notes.where((n) => n.id == widget.id).firstOrNull;
     if (!authorized || !editable || note?.locked == true) focusSession.pause();
+    if (!authorized ||
+        !editable ||
+        note?.locked == true ||
+        note?.isShared != true) {
+      liveBase = null;
+    }
     if (!authorized) {
       debounce?.cancel();
       dirty = false;
@@ -117,6 +132,34 @@ class _EditorScreenState extends State<EditorScreen>
     } else if (authorized &&
         note != null &&
         !note.locked &&
+        note.isShared &&
+        editable &&
+        c.online &&
+        !c.conflicts.containsKey(widget.id) &&
+        liveBase != null &&
+        note.revision >= baseRevision &&
+        (note.revision != baseRevision ||
+            note.title != liveBase!['title'] ||
+            note.content != liveBase!['content'])) {
+      final merged = mergeEdit(liveBase!, {
+        'title': title.text,
+        'content': content.text,
+      }, note);
+      if (merged == null) {
+        if (mounted) setState(() {});
+        return;
+      }
+      liveBase = editBase(note);
+      baseRevision = note.revision;
+      requiresReopen = false;
+      acceptRemote(title, merged['title'] as String);
+      acceptRemote(content, merged['content'] as String);
+      if (title.text != note.title || content.text != note.content) {
+        unawaited(input());
+      }
+    } else if (authorized &&
+        note != null &&
+        !note.locked &&
         !dirty &&
         !c.drafts.containsKey(widget.id) &&
         !c.hasPending(widget.id) &&
@@ -125,6 +168,9 @@ class _EditorScreenState extends State<EditorScreen>
       acceptRemote(content, note.content);
       // Display live updates without silently rebasing an editor opened earlier.
       requiresReopen = note.revision > baseRevision;
+      if (note.isShared && editable && c.online && !requiresReopen) {
+        liveBase = editBase(note);
+      }
     }
     if (mounted) setState(() {});
   }
@@ -173,7 +219,7 @@ class _EditorScreenState extends State<EditorScreen>
     saveFailed = false;
     final version = ++editVersion;
     dirty = true;
-    debounce?.cancel();
+    if (liveBase == null) debounce?.cancel();
     setState(() => feedback = context.tr("Đang lưu trên thiết bị…"));
     try {
       await c.draft(
@@ -181,18 +227,23 @@ class _EditorScreenState extends State<EditorScreen>
         title.text,
         content.text,
         baseRevision: baseRevision,
+        liveBase: liveBase,
       );
-      if (!canWrite || !dirty || version != editVersion) return;
+      if (!canWrite || !dirty || (liveBase == null && version != editVersion)) {
+        return;
+      }
       setState(
         () => feedback = context.trMessage(
           noteValidationError(title.text, content.text) ??
               'Bản nháp đã lưu trên thiết bị',
         ),
       );
-      debounce = Timer(
-        const Duration(milliseconds: 650),
-        () => unawaited(flush()),
-      );
+      if (debounce?.isActive != true) {
+        debounce = Timer(
+          Duration(milliseconds: liveBase == null ? 650 : 300),
+          () => unawaited(flush()),
+        );
+      }
     } catch (e) {
       if (canWrite && dirty && version == editVersion) {
         setState(() {
@@ -246,15 +297,32 @@ class _EditorScreenState extends State<EditorScreen>
         titleValue,
         contentValue,
         baseRevision: baseRevision,
+        liveBase: liveBase,
       );
       if (version != editVersion || !canWrite || !dirty) return;
       final validation = noteValidationError(titleValue, contentValue);
       if (validation == null) {
+        final previousBase = liveBase;
+        final sendingRevision = baseRevision;
+        if (previousBase != null) {
+          final current = c.notes.where((n) => n.id == widget.id).firstOrNull;
+          if (current != null &&
+              (current.title != titleValue.trim() ||
+                  current.content != contentValue)) {
+            baseRevision++;
+            liveBase = {
+              'title': titleValue.trim(),
+              'content': contentValue,
+              'revision': baseRevision,
+            };
+          }
+        }
         await c.save(
           widget.id,
           titleValue,
           contentValue,
-          baseRevision: baseRevision,
+          baseRevision: sendingRevision,
+          liveBase: previousBase,
         );
         if (!canWrite || !dirty) return;
         baseRevision =
@@ -431,6 +499,8 @@ class _EditorScreenState extends State<EditorScreen>
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
+            if (editable && note?.isShared == true && c.online && c.foreground)
+              LiveEditors(controller: c, noteId: widget.id),
             IconButton(
               key: const Key('focus-mode'),
               tooltip: focusMode

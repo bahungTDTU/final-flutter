@@ -132,21 +132,9 @@ void main() {
         tester
             .widget<NoteRichTextField>(find.byKey(const Key('note-content')))
             .readOnly,
-        true,
+        false,
       );
-      // The writing scroll can retain its offset after reconnect. Center the
-      // action below the app bar before tapping instead of hitting clipped text.
-      await Scrollable.ensureVisible(
-        tester.element(find.text('Chỉnh sửa phiên bản mới')),
-        alignment: .5,
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Chỉnh sửa phiên bản mới').hitTestable(),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Chỉnh sửa phiên bản mới'));
-      await tester.pumpAndSettle();
+      expect(find.text('Chỉnh sửa phiên bản mới'), findsNothing);
       await type(
         tester,
         find.byKey(const Key('note-content')),
@@ -179,19 +167,7 @@ void main() {
                     .text ==
                 'Changed while stream disconnected',
       );
-      // The writing scroll can retain its offset after reconnect. Center the
-      // action below the app bar before tapping instead of hitting clipped text.
-      await Scrollable.ensureVisible(
-        tester.element(find.text('Chỉnh sửa phiên bản mới')),
-        alignment: .5,
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Chỉnh sửa phiên bản mới').hitTestable(),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Chỉnh sửa phiên bản mới'));
-      await tester.pumpAndSettle();
+      expect(find.text('Chỉnh sửa phiên bản mới'), findsNothing);
       // Empty title leaves a durable draft while a remote editor saves a newer revision.
       await type(tester, find.byKey(const Key('note-title')), '');
       await type(

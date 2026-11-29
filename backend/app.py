@@ -26,6 +26,7 @@ from backend.avatars import install_avatar_routes
 from backend.attachments import install_attachment_routes
 from backend.sharing import install_share_routes, touch_shares, shared_metadata, migrate_share_notifications
 from backend.realtime import install_tracking, install_realtime_routes
+from backend.presence import initialize_presence, install_presence_routes
 from backend.catalogue import migrate, install_label_routes, normalize_labels, note_labels
 from backend.note_listing import list_visible_notes
 from backend.ai import provider_from_environment, install_ai_routes
@@ -142,6 +143,7 @@ class Protection(BaseModel):
 class Unlock(BaseModel):
     password: str = Field(min_length=1, max_length=128)
     include_note: bool = False
+    foreground_session: bool = False
 
 
 class Share(BaseModel):
@@ -187,6 +189,7 @@ def create_app(db_path=None, *, email_delivery=None, ai_provider=None, start_ema
         migrate_email_tokens(conn)
         migrate_share_notifications(conn)
         install_tracking(conn)
+        initialize_presence(conn)
         install_session_catalogue(conn, digest)
 
     @asynccontextmanager
@@ -340,6 +343,7 @@ def create_app(db_path=None, *, email_delivery=None, ai_provider=None, start_ema
     install_attachment_routes(app, db, authenticate, access, now)
     install_share_routes(app, db, authenticate, access, now, validate_session)
     install_realtime_routes(app, authenticate, origins)
+    install_presence_routes(app, db, authenticate, access)
     install_ai_routes(app, db, authenticate, validate_session, access)
     install_session_routes(app, db, read_db, authenticate, validate_session, check_password)
 
@@ -558,7 +562,7 @@ def create_app(db_path=None, *, email_delivery=None, ai_provider=None, start_ema
                 raise HTTPException(409, {'message': 'Remote note deleted', 'deleted': True})
             revision = old['revision'] if old else 0
             if revision != body.base_revision:
-                raise HTTPException(409, {'message': 'Revision conflict', 'remote': serialize(conn, old, role) if old else None})
+                raise HTTPException(409, {'message': 'Revision conflict', 'remote': serialize(conn, old, role, identity) if old else None})
             if body.kind == 'delete':
                 if not old:
                     raise HTTPException(404, 'Note unavailable')
@@ -607,11 +611,23 @@ def create_app(db_path=None, *, email_delivery=None, ai_provider=None, start_ema
                 conn.execute('INSERT OR REPLACE INTO grants VALUES (?,?,?,?)',
                              (identity[1], note_id, note['protection_version'], time.time() + 300))
                 result = {'ok': True, 'expires_in': 300}
+                if body.foreground_session:
+                    result['renew_after'] = 60
                 if body.include_note:
                     result['note'] = serialize(conn, note, role, identity)
         if not valid:
             raise HTTPException(403, 'Note password incorrect')
         return result
+
+    @app.post('/notes/{note_id}/keep-open')
+    def keep_open(note_id: str, identity=Depends(authenticate)):
+        with db() as conn:
+            note, _ = access(conn, note_id, identity)
+            if not note['password']:
+                raise HTTPException(409, 'Protection changed')
+            conn.execute('UPDATE grants SET expires=? WHERE session_digest=? AND note_id=?',
+                         (time.time() + 300, identity[1], note_id))
+        return {'expires_in': 300, 'renew_after': 60}
 
     @app.post('/notes/{note_id}/lock')
     def relock(note_id: str, identity=Depends(authenticate)):

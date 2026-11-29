@@ -16,6 +16,7 @@ class NoteDocumentController extends ChangeNotifier {
     required this.source,
     required this.canEdit,
     required this.onChanged,
+    this.collaborating,
   }) {
     _stored = source.text;
     controller = quill.QuillController(
@@ -42,6 +43,7 @@ class NoteDocumentController extends ChangeNotifier {
   final TextEditingController source;
   final bool Function() canEdit;
   final VoidCallback onChanged;
+  final bool Function()? collaborating;
   late final quill.QuillController controller;
   final editorKey = GlobalKey<quill.QuillEditorState>();
   final scroll = ScrollController();
@@ -155,7 +157,28 @@ class NoteDocumentController extends ChangeNotifier {
     if (_replacing || source.text == _stored) return;
     _stored = source.text;
     problem = null;
-    _install(_stored);
+    if (collaborating?.call() == true) {
+      final next = _document(_stored);
+      final patch = controller.document.toDelta().diff(
+        next.toDelta(),
+        cleanupSemantic: false,
+      );
+      _replacing = true;
+      try {
+        controller.compose(
+          patch,
+          controller.selection,
+          quill.ChangeSource.remote,
+        );
+        _snapshot = storeDocumentDelta(delta);
+        _plain = documentText(delta);
+      } finally {
+        _replacing = false;
+        next.close();
+      }
+    } else {
+      _install(_stored);
+    }
     notifyListeners();
   }
 

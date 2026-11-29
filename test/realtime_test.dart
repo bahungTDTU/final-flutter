@@ -375,7 +375,7 @@ void main() {
     expect(c.realtimeLive, false);
   });
   testWidgets(
-    'Clean live editor preserves selection and explicitly opens a new base',
+    'Shared editor keeps the caret on its text and can continue after a peer edit',
     (tester) async {
       final sent = <Map<String, dynamic>>[];
       final c =
@@ -407,20 +407,19 @@ void main() {
         find.byKey(const Key('note-content')),
       );
       field.document.selection = const TextSelection.collapsed(offset: 3);
-      c.notes = [note(2, 'Updated remotely')];
+      c.notes = [note(2, 'Peer Original')];
       c.notifyListeners();
       await tester.pump();
-      expect(field.document.text, 'Updated remotely');
-      expect(field.document.selection.baseOffset, 3);
+      expect(field.document.text, 'Peer Original');
+      expect(field.document.selection.baseOffset, 8);
       expect(
         tester
             .widget<NoteRichTextField>(find.byKey(const Key('note-content')))
             .readOnly,
-        true,
+        false,
       );
       expect(sent, isEmpty);
-      await tester.tap(find.text('Chỉnh sửa phiên bản mới'));
-      await tester.pumpAndSettle();
+      expect(find.text('Chỉnh sửa phiên bản mới'), findsNothing);
       await enterDocumentText(
         tester,
         find.byKey(const Key('note-content')),

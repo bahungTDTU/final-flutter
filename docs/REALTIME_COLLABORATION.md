@@ -3,7 +3,7 @@
 Triển khai local 02/10/2026 trên một Flutter Web/Android project. Nguồn yêu cầu:
 503107-FinalProject-V1.pdf tr.4/tr.13 và PROMPT_CHO_AGENT.md. Cơ chế SSE authenticated
 đưa thông báo thay đổi đến app; các thao tác ghi vẫn dùng HTTP outbox/revision CAS hiện có.
-Không có OT/CRDT, presence/cursor, merge từng ký tự hay production deployment.
+Cập nhật 29/11/2026: trình chỉnh sửa ghi chú chia sẻ dùng Quill Delta để kết hợp thay đổi từ cùng một phiên bản gốc.
 
 ## Luồng dữ liệu và quyền
 
@@ -30,11 +30,9 @@ không đổi schema2/immutable journals/last-server-accepted policy riêng củ
 
 ## Editor và chống mất dữ liệu
 
-- Editor sạch nhận nội dung mới ngay trong màn hình đang mở, giữ/clamp selection. **Base revision
-  của phiên đang mở không tự nâng theo server.** Trường tạm chỉ đọc và nút “Chỉnh sửa phiên bản
-  mới” tạo phiên editor mới rõ ràng trên revision đã hiển thị; không phải refresh để xem update.
-- Editor đang gõ/có draft/pending/conflict giữ nội dung local. Ghi từ base cũ nhận409 qua
-  cơ chế CAS/conflict UI hiện có; không silent last-write-wins cho notes.
+- Chủ ghi chú và người được quyền sửa có thể gõ tiếp khi nhận thay đổi của nhau. App lưu bản nháp và gom các lần gõ trong khoảng 300 ms. Cả tiêu đề và nội dung định dạng đều dùng phiên bản gốc đã biết để tính và kết hợp phần thay đổi. Con trỏ nội dung dịch theo phần văn bản được thêm ở trước nó.
+- Khi hai bên chèn tại cùng vị trí, phần server đã xác nhận đứng trước. Khi hai bên viết lại cùng đoạn theo hai cách khác nhau, hoặc bản nháp cũ thiếu dữ liệu gốc, app giữ bản nháp để người dùng giải quyết xung đột. Mỗi lần gửi vẫn kiểm tra revision bằng CAS.
+- Khi có từ hai người đang sửa, góc phải thanh công cụ hiện ảnh hồ sơ hoặc chữ cái đầu. Tooltip và nhãn trợ năng cho biết tên. Mỗi editor đang hiển thị báo trạng thái khoảng ba giây một lần. Đóng editor sẽ rút trạng thái, mất kết nối đột ngột thì trạng thái hết hạn sau 15 giây. Backend kiểm tra quyền sửa và grant của ghi chú khóa cho cả danh sách lẫn ảnh.
 - Viewer chỉ đọc nội dung server. Downgrade/revoke/remote lock chuyển latest draft/upsert vào
   encrypted recovery, xóa source queue trong snapshot. Revoked/locked UI che nội dung; bản
   phục hồi là dữ liệu local đã có hợp lệ, tạo UUID mới khi người dùng chọn.

@@ -118,12 +118,23 @@ A revision mismatch returns HTTP 409. The client preserves the conflicting
 edit so the user can keep the server version or create a recovery copy with
 a new UUID. It does not silently overwrite a newer server note. Access loss
 or a newly locked source moves unsent edits into encrypted recovery storage.
+When multiple people edit a shared note, their profile pictures or initials
+appear in the editor toolbar. While online, the client groups edits made
+within about 300 ms and merges changes to the title and formatted body from
+the same base revision. If two people rewrite the same passage, it preserves
+the draft for the user to resolve. This also applies to shared locked notes
+after unlocking.
 Preferences use a separate outbox, field-level server merges, and operation
 IDs. Last-server-accepted behavior for preferences does not apply to notes.
 
 Logging out clears the session and displayed state. Offline access to a
 locked note requires a valid downloaded vault and its password. Reconnection
 requires server authorization and unlock-grant validation before syncing.
+An unlocked note stays open while it is visible in the foreground, including
+while the user is only reading. The client renews the online grant once a
+minute, subject to the server checking access and the current note password
+version. Closing the note, switching browser tabs, or leaving the app locks
+it again, with the file-picker behavior described in section 15.
 Local encryption is not end-to-end encryption; the backend can read stored
 note and attachment content.
 
@@ -149,6 +160,7 @@ flutter_secure_storage | 11.2.0  | Platform storage for encryption keys
 file_selector          | 1.1.0   | System file picker
 video_player           | 2.14.0  | Attachment video playback
 flutter_quill          | 11.6.0  | Rich-text editing
+dart_quill_delta       | 10.8.3  | Merging edits from a common base revision
 markdown               | 7.3.0   | Markdown parsing
 uuid                   | 4.6.0   | Note and synchronization operation IDs
 fastapi                | 0.142.2 | Backend HTTP API
@@ -464,9 +476,10 @@ Shared behavior:
   - Supported uploads are PNG/JPEG (10 MiB each) and MP4/PDF/TXT/CSV/ZIP
     (20 MiB each), with at most 10 active files and 100 MiB per note.
     Images are normalized to PNG. MP4 validation does not transcode codecs.
-  - SSE invalidates cached views and triggers authenticated reloads. There
-    is no OT/CRDT or character-level collaborative merge. Offline clients
-    learn about permission revocation when they reconnect.
+  - SSE invalidates cached views and triggers authenticated reloads. Live
+    merge needs a shared base revision, and overlapping rewrites require
+    manual resolution. Offline clients learn about permission revocation
+    when they reconnect.
   - Periodic synchronization retries use a 15-second interval without
     exponential backoff. A forced shutdown before a database commit can
     lose the most recent edits.
@@ -485,7 +498,7 @@ All paths below are relative to the repository root.
   docs/SECURITY_AND_PERMISSIONS.md     Authentication and access checks
   docs/SHARING_AND_PERMISSIONS.md      Sharing roles
   docs/NOTE_PROTECTION.md              Passwords, unlock grants, and vaults
-  docs/REALTIME_COLLABORATION.md       SSE and refresh behavior
+  docs/REALTIME_COLLABORATION.md       SSE, editor presence, and live merges
   docs/PRIVATE_ATTACHMENTS.md          Attachment API and storage
   docs/AI_FEATURES.md                  Summaries and question answering
   docs/EMAIL_DELIVERY.md               SMTP and email queue

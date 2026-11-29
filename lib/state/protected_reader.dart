@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import '../data/api.dart';
 import '../data/protected_note_vault.dart';
 import '../domain/note.dart';
+import '../domain/collaborative_text.dart';
 import 'app_controller.dart';
 
 /// Session content; durable drafts are password-encrypted in the account vault.
@@ -38,8 +39,9 @@ class ProtectedReader extends ChangeNotifier {
       localWriteFailed = false,
       onlineLease = false;
   bool conflicted = false, _disposed = false, _refreshAgain = false;
+  bool _foregroundGrant = false, _renewing = false;
   int baseRevision = 0, _epoch = 0;
-  Timer? _expiry, _poll;
+  Timer? _expiry, _renewal, _poll;
   Future<void> _lastWrite = Future.value();
   Map<String, dynamic>? _deleteOperation;
   bool picking = false, obscured = false;
@@ -132,6 +134,15 @@ class ProtectedReader extends ChangeNotifier {
       return;
     }
     if (note != null && !recoveryMode && controller.online != onlineLease) {
+      if (_foregroundGrant) {
+        if (controller.online) {
+          unawaited(_renewGrant(_epoch));
+        } else if (onlineLease) {
+          onlineLease = false;
+          notifyListeners();
+        }
+        return;
+      }
       hide(
         controller.online
             ? 'Đã có kết nối. Nhập mật khẩu để xác nhận quyền và đồng bộ bản nháp.'
@@ -193,11 +204,19 @@ class ProtectedReader extends ChangeNotifier {
         hide('Quyền đã đổi trong khi chọn tệp.');
         return;
       }
+      obscured = false;
+      if (current.isShared && (saving || operation != null)) {
+        // A pending acknowledgement may already include our own edit.
+        _refreshAgain = true;
+        notifyListeners();
+        return;
+      }
       final changed =
           jsonEncode(_noteJson(note!)) != jsonEncode(_noteJson(current));
-      if (current.revision > note!.revision && dirty) conflicted = true;
-      note = current;
-      obscured = false;
+      if (!_acceptSharedRevision(current)) {
+        if (current.revision > note!.revision && dirty) conflicted = true;
+        note = current;
+      }
       if (changed) await persist();
       if (!_disposed) notifyListeners();
     } catch (e) {
@@ -212,6 +231,7 @@ class ProtectedReader extends ChangeNotifier {
 
   void hide([String? message]) {
     _epoch++;
+    _refreshAgain = false;
     _finishPickerWait();
     picking = false;
     note = null;
@@ -219,8 +239,11 @@ class ProtectedReader extends ChangeNotifier {
     operation = null;
     _lease = null;
     _expiry?.cancel();
+    _renewal?.cancel();
     _poll?.cancel();
     onlineLease = false;
+    _foregroundGrant = false;
+    _renewing = false;
     obscured = false;
     busy = false;
     error = message;
@@ -279,14 +302,73 @@ class ProtectedReader extends ChangeNotifier {
     conflicted = data['conflicted'] == true;
     onlineLease = false;
     busy = false;
-    _expiry = Timer(
-      const Duration(minutes: 5),
-      () => hide('Phiên cục bộ đã đóng. Nhập mật khẩu để mở lại.'),
-    );
     error = recovery
         ? 'Đây là bản chỉnh sửa riêng được giữ trên thiết bị; không cấp quyền truy cập note nguồn.'
         : 'Bản cục bộ offline. Kết nối lại cần xác nhận quyền trước khi gửi thay đổi.';
     notifyListeners();
+  }
+
+  void _scheduleGrant(Map grant, Duration elapsed, int epoch) {
+    _expiry?.cancel();
+    _renewal?.cancel();
+    final remaining =
+        Duration(seconds: (grant['expires_in'] as num).toInt()) - elapsed;
+    final renewAfter = grant['renew_after'] as int?;
+    _foregroundGrant = renewAfter != null;
+    _expiry = Timer(remaining, () {
+      if (!_foregroundGrant || picking) {
+        unawaited(relock('Phiên mở khóa đã hết hạn.'));
+      } else {
+        // The open vault can still be edited locally during an outage. Enable
+        // network actions again only after the server confirms this grant.
+        onlineLease = false;
+        notifyListeners();
+        unawaited(_renewGrant(epoch));
+      }
+    });
+    if (renewAfter != null) {
+      _renewal = Timer.periodic(
+        Duration(seconds: renewAfter),
+        (_) => unawaited(_renewGrant(epoch)),
+      );
+    }
+  }
+
+  Future<void> _renewGrant(int epoch) async {
+    if (_renewing ||
+        !active ||
+        epoch != _epoch ||
+        note == null ||
+        obscured ||
+        !controller.foreground ||
+        !controller.online) {
+      return;
+    }
+    _renewing = true;
+    final watch = Stopwatch()..start();
+    try {
+      final next = await controller.noteGrantCall(
+        id,
+        'keep-open',
+        sessionToken,
+      );
+      if (!active || epoch != _epoch) return;
+      _scheduleGrant(next as Map, watch.elapsed, epoch);
+      if (!onlineLease && controller.online) {
+        onlineLease = true;
+        notifyListeners();
+        await refresh();
+        if (dirty && !conflicted) await flush();
+      }
+    } on ApiException catch (e) {
+      if (epoch == _epoch && [401, 403, 404, 409, 423].contains(e.status)) {
+        hide(message(e));
+      }
+    } catch (_) {
+      // The next heartbeat retries after transient network failures.
+    } finally {
+      if (epoch == _epoch) _renewing = false;
+    }
   }
 
   Future<void> unlock(String password) async {
@@ -304,6 +386,7 @@ class ProtectedReader extends ChangeNotifier {
       final grant = await controller.noteGrantCall(id, 'unlock', sessionToken, {
         'password': password,
         'include_note': true,
+        'foreground_session': true,
       });
       if (!active || epoch != _epoch) return;
       final remaining =
@@ -313,10 +396,7 @@ class ProtectedReader extends ChangeNotifier {
         hide('Phiên mở khóa đã hết hạn.');
         return;
       }
-      _expiry = Timer(
-        remaining,
-        () => unawaited(relock('Phiên mở khóa đã hết hạn.')),
-      );
+      _scheduleGrant(grant as Map, elapsed.elapsed, epoch);
       // Older servers return only the grant.
       final result =
           grant['note'] ??
@@ -421,6 +501,42 @@ class ProtectedReader extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Rebase only a known online text draft. Metadata edits and legacy drafts
+  // whose original text is unavailable keep the explicit conflict workflow.
+  bool _acceptSharedRevision(Note current) {
+    final before = note;
+    if (!serverGate ||
+        before == null ||
+        !current.isShared ||
+        !canEdit ||
+        current.role != before.role ||
+        !current.locked ||
+        current.protectionVersion != before.protectionVersion ||
+        before.revision != baseRevision ||
+        current.revision <= baseRevision ||
+        conflicted) {
+      return false;
+    }
+    final local = draft;
+    if (local != null) {
+      if (local['pinned_at'] != before.pinnedAt ||
+          !listEquals((local['labels'] as List?) ?? [], before.labels)) {
+        return false;
+      }
+      final merged = mergeEdit(editBase(before), local, current);
+      if (merged == null) return false;
+      draft = {
+        ...local,
+        ...merged,
+        'pinned_at': current.pinnedAt,
+        'labels': current.labels,
+      };
+    }
+    note = current;
+    baseRevision = current.revision;
+    return true;
+  }
+
   Future<void> edit(
     String title,
     String content, {
@@ -508,7 +624,17 @@ class ProtectedReader extends ChangeNotifier {
       unawaited(controller.synchronize());
     } on ApiException catch (e) {
       if (!active || epoch != _epoch) return;
-      if (e.status == 409 || e.status == 422) {
+      final detail = e.detail;
+      if (e.status == 409 &&
+          detail is Map &&
+          detail['remote'] is Map &&
+          _acceptSharedRevision(
+            Note.fromJson(Map<String, dynamic>.from(detail['remote'] as Map)),
+          )) {
+        operation = null; // The server definitively rejected this operation ID.
+        error = null;
+        await persist();
+      } else if (e.status == 409 || e.status == 422) {
         conflicted = true;
         error = e.status == 422
             ? 'Máy chủ từ chối thay đổi. Bản nháp được giữ; hãy tạo bản sao để sửa.'
@@ -540,7 +666,7 @@ class ProtectedReader extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh({bool useServerVersion = false}) async {
     if (!serverGate || busy || saving) {
       if (serverGate) _refreshAgain = true;
       return;
@@ -562,32 +688,55 @@ class ProtectedReader extends ChangeNotifier {
         hide('Quyền hoặc mật khẩu đã đổi. Bản nháp mã hóa vẫn được giữ.');
         return;
       }
-      if (current.revision > note!.revision && dirty) conflicted = true;
-      note = current;
+      if (saving ||
+          (operation != null && current.isShared && !useServerVersion)) {
+        // Its ACK (or a definitive 409) identifies our own delta.
+        return;
+      }
+      if (current.revision < note!.revision) return;
+      if (useServerVersion) {
+        note = current;
+        baseRevision = current.revision;
+        draft = null;
+        operation = null;
+        conflicted = false;
+        error = null;
+        await persist();
+        return;
+      }
+      if (current.revision == note!.revision &&
+          jsonEncode(_noteJson(current)) == jsonEncode(_noteJson(note!))) {
+        return;
+      }
+      if (!_acceptSharedRevision(current)) {
+        if (current.revision > note!.revision && dirty) conflicted = true;
+        note = current;
+      }
       await persist();
     } catch (e) {
       if (active && epoch == _epoch) {
         if (e is ApiException && [401, 403, 404, 423].contains(e.status)) {
           await controller.invalidateProtectedVault(id, account!);
+          hide(message(e));
+        } else if (!_foregroundGrant) {
+          hide(message(e));
         }
-        hide(message(e));
       }
     } finally {
-      if (epoch == _epoch) busy = false;
+      if (epoch == _epoch) {
+        busy = false;
+        if (_refreshAgain && !saving && serverGate) {
+          _refreshAgain = false;
+          unawaited(refresh());
+        }
+      }
       if (!_disposed) notifyListeners();
     }
   }
 
   Future<void> useRemote() async {
     if (!serverGate || saving || note == null) return;
-    await refresh();
-    if (!serverGate || note == null) return;
-    draft = null;
-    operation = null;
-    conflicted = false;
-    baseRevision = note!.revision;
-    await persist();
-    notifyListeners();
+    await refresh(useServerVersion: true);
   }
 
   Future<String?> copyDraft() async {
@@ -653,7 +802,9 @@ class ProtectedReader extends ChangeNotifier {
 
   Future<void> relock([String? reason]) async {
     final revoke =
-        active && !recoveryMode && (onlineLease || (busy && controller.online));
+        active &&
+        !recoveryMode &&
+        (_foregroundGrant || onlineLease || (busy && controller.online));
     hide(reason);
     if (!revoke) return;
     try {
