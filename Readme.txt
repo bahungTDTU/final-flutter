@@ -1,153 +1,339 @@
-# NoteTogether
+NOTETOGETHER
+===========
 
-Ứng dụng ghi chú Flutter cho Web và Android, dùng FastAPI/SQLite và Sembast.
-Có đăng nhập, xác minh email và đặt lại mật khẩu bằng OTP 6 số, rich text,
-tự lưu/bản nháp offline, nhãn, tệp đính kèm riêng tư,
-khóa ghi chú, chia sẻ theo quyền, realtime và tích hợp AI Summary/Q&A.
+1. Thông tin dự án
+=================
+Ứng dụng quản lý ghi chú NoteTogether — môn học 503107.
+Một Flutter project dùng chung cho Web và Android.
 
-Trong thư viện, tài khoản chưa xác minh luôn có nút **Xác minh**. Bạn có thể quay lại để tiếp tục dùng ghi chú và nhập mã sau. Lời nhắc tự ẩn khi xác minh thành công.
+MSSV     | Họ tên          | GitHub username
+523K0006 | Nguyễn Bá Hùng  | bahungTDTU
+523K0014 | Nguyễn Bảo Long | Long-D176
 
-Bạn có thể ghim hoặc bỏ ghim ngay trong thư viện khi còn viết dở. Chọn **Khôi phục bản nháp** để viết tiếp, kể cả sau khi mở lại ứng dụng.
+Họ tên đối chiếu từ docs/TEAM_CONTRIBUTIONS.md.
+Repository: https://github.com/bahungTDTU/final-flutter
 
-## Trạng thái hiện hành — 27/11/2026
+2. Phiên bản SDK
+================
+Phiên bản tối thiểu: Flutter 3.47.0 / Dart 3.13.0.
+CI kiểm tra: Flutter 3.47.0 và 3.47.1.
+Python: 3.12, theo scripts/setup.ps1 và workflow Quality.
+Android: cài Android SDK, platform-tools và các SDK/NDK mà Flutter yêu cầu.
+compileSdk, targetSdk, minSdk và ndkVersion lấy từ Flutter Gradle extension,
+không được ghim số riêng trong android/app/build.gradle.kts. Extension SDK
+đã đọc tại máy soạn tài liệu có compileSdk/targetSdk 36, minSdk 24 và NDK
+28.2.13676358; cần đối chiếu lại khi dùng SDK khác hoặc đóng gói APK.
+JDK: CI Build smoke dùng Temurin 21; mã Java/Kotlin đặt target JVM 17.
+Đặt Flutter, Android platform-tools và JDK trong PATH trước khi chạy lệnh.
 
-Ngày 27/11, Web Azure chạy commit `4c7418b`. APK Android 1.0.0+1 đã ký và dùng cùng cây mã nguồn.
+3. Nền tảng hỗ trợ
+=================
+Flutter Web trên Chrome/Edge và Android (artifact APK release).
+Phạm vi nộp không gồm iOS, Windows hoặc macOS.
+Các thư mục nền tảng có sẵn không phải bằng chứng đã nghiệm thu nền tảng đó.
 
-- [Ma trận 32 tiêu chí](docs/REQUIREMENTS_MATRIX.md).
-- [Deploy Web trên Azure](docs/AZURE_WEB_DEPLOYMENT.md), [checklist bộ nộp](docs/SUBMISSION_CHECKLIST.md).
+4. Công nghệ backend và hosting
+==============================
+FastAPI cung cấp HTTP API, dùng SQLite lưu tài khoản, ghi chú và quyền truy cập.
+SSE báo thay đổi để client đồng bộ lại; không gửi nội dung ghi chú trong sự kiện.
+SMTP hỗ trợ Gmail để gửi mã xác minh/reset khi có cấu hình thật.
+Gemini được gọi từ backend cho tóm tắt và hỏi đáp trên ghi chú server có quyền đọc.
+API key Gemini không được đưa vào Flutter hoặc bundle Web.
+Repo có Docker Compose và cấu hình Azure VM chạy Caddy HTTPS, phục vụ Web
+và reverse proxy API cùng origin. GitHub Actions có workflow triển khai Azure.
+Có mã cấu hình không đồng nghĩa dịch vụ công khai đã được kiểm tra hoạt động.
 
-## Tài khoản chấm và ghi chú mẫu
+5. Kiến trúc và state management
+===============================
+lib/ui/ chứa màn hình/widget, đọc state và gọi hành động qua AppController.
+lib/state/ giữ state và luật nghiệp vụ; AppController extends ChangeNotifier.
+AppController là facade, giữ phiên đăng nhập, notes, drafts, outbox và điều phối sync.
+LabelCatalogue giữ danh mục nhãn, thao tác chờ và xung đột nhãn.
+PreferencesState giữ grid/list, theme, palette, cỡ chữ, ngôn ngữ và pending preferences.
+AvatarState giữ bytes ảnh đại diện, revision và lỗi tải ảnh.
+WorkspaceActions xử lý planner, focus, yêu thích, bộ sưu tập và mẫu riêng.
+RealtimeLink quản lý SSE, foreground/background và gộp yêu cầu làm mới.
+ProtectedVaultStore quản lý kho ghi chú khóa mã hóa bằng mật khẩu.
+recovery_archive.dart giữ chỉnh sửa chưa gửi khi mất quyền hoặc nguồn bị khóa.
+WriteQueue tuần tự hóa ghi local; AppController quyết định persist/notifyListeners.
+ProtectedReader, ShareSession, AttachmentSession, AiSession và SecuritySession giữ state theo route.
+lib/data/ chứa Api HTTP, LocalStore Sembast, mã hóa, realtime và truy cập tệp.
+lib/domain/ chứa model và hàm thuần, được các lớp trên sử dụng.
+open_database_*.dart và attachment_platform_*.dart chọn Web/native bằng conditional export.
+Editor giữ ID và base revision lúc mở; synchronize vẫn thuộc AppController.
 
-Mở [NoteTogether trên Azure](https://notetogether-029218.malaysiawest.cloudapp.azure.com) hoặc cài `release/app-release.apk` trong bộ nộp. Hai tài khoản dùng chung trên Web và Android, đã xác minh email. Email đăng nhập và mật khẩu của từng người nằm trong `Readme.txt` ở thư mục gốc của bộ nộp.
+Flutter UI -> AppController/state -> Api <---- HTTP/SSE ----> FastAPI
+                    |                                        |-- SQLite
+                    +-> LocalStore/Sembast                     |-- Gemini
+                    +-> domain models                         +-- SMTP
 
-| Tài khoản | Ghi chú riêng trong mục Ghi chú | Ghi chú chung |
-|---|---|---|
-| Minh An · Chủ ghi chú | Lịch khảo sát thư viện | Sở hữu **Biên bản khảo sát thư viện**, đã chia sẻ với Khánh Linh. |
-| Khánh Linh · Cộng tác viên | Phiếu phỏng vấn bạn đọc | Mở **Được chia sẻ → Biên bản khảo sát thư viện** để đọc và chỉnh sửa. |
+6. Lưu trữ offline và đồng bộ
+============================
+Sembast dùng IndexedDB trên Web và tệp application support trên Android.
+EncryptedAccountStore mã hóa snapshot theo account UUID bằng AES-GCM;
+session có envelope riêng, khóa thiết bị qua flutter_secure_storage.
+Bản nháp gõ được lưu local; debounce 650 ms chuyển nội dung hợp lệ thành
+note/thao tác chờ. Bản nháp chưa hợp lệ vẫn được giữ để mở lại.
+Outbox dùng op_id, note_id, base_revision và payload bất biến. Retry giữ nguyên
+operation để server nhận diện yêu cầu lặp. Client thử đồng bộ mỗi 15 giây
+hoặc khi người dùng bấm đồng bộ; nhãn được gửi trước ghi chú.
+UI phân biệt mất kết nối/Offline, chờ đồng bộ, lỗi đồng bộ và lỗi ghi local.
+Server trả 409 nếu revision đã thay đổi; client giữ chỉnh sửa để người dùng
+chọn bản server hoặc tạo bản phục hồi với UUID mới, không ghi đè bản server mới hơn.
+Mất quyền/khóa nguồn chuyển chỉnh sửa chưa gửi vào khu khôi phục mã hóa.
+Preferences có outbox riêng, server merge từng field và xử lý lặp theo op_id;
+last-server-accepted chỉ áp dụng preferences, không áp dụng nội dung ghi chú.
+Đăng xuất xóa phiên và state hiển thị; dữ liệu local tách theo tài khoản.
+Đọc/sửa ghi chú khóa offline cần vault đã tải hợp lệ và mật khẩu; reconnect
+phải xác nhận lại quyền/grant trước sync. Đây không phải mã hóa đầu-cuối.
+Offline không hỗ trợ đăng nhập tài khoản mới, chia sẻ, attachments hoặc AI.
+Local storage không thay thế bản sao lưu và có thể bị trình duyệt xóa.
 
-Để kiểm tra đồng bộ, đăng nhập Minh An trên Web và Khánh Linh trên APK. Từ APK, thêm một từ vào cuối tiêu đề ghi chú chung. Khi ứng dụng hiện **Đã đồng bộ**, đối chiếu tiêu đề trong thư viện Web rồi trả lại tên ban đầu.
+7. Package quan trọng
+=====================
+Phiên bản Flutter lấy từ pubspec.lock; backend từ backend/requirements.txt.
 
-## Chạy nhanh trên Windows
+Package                | Phiên bản | Mục đích
+http                   | 1.6.0     | HTTP API và truyền dữ liệu
+sembast                | 3.8.11    | Cơ sở dữ liệu local
+sembast_web            | 2.4.6     | Sembast trên IndexedDB
+path_provider          | 2.1.6     | Thư mục lưu dữ liệu native
+cryptography           | 2.9.0     | Mã hóa snapshot và vault
+flutter_secure_storage | 11.2.0    | Lưu khóa qua cơ chế nền tảng
+file_selector          | 1.1.0     | Chọn/ghi tệp qua giao diện hệ thống
+video_player           | 2.14.0    | Phát video đính kèm
+flutter_quill          | 11.6.0    | Soạn thảo rich text
+uuid                   | 4.6.0     | ID ghi chú và thao tác đồng bộ
+integration_test       | 0.0.0 SDK | Integration test, đi kèm Flutter SDK
+fastapi                | 0.142.2   | HTTP API backend
+uvicorn                | 0.54.0    | ASGI server
+argon2-cffi             | 25.1.0    | Băm mật khẩu
+pillow                 | 12.3.0    | Kiểm tra/xử lý ảnh
+pydantic               | 2.13.5    | Kiểm tra dữ liệu request
+python-dotenv          | 1.2.4     | Đọc cấu hình .env
+httpx                  | 0.28.1    | HTTP client backend/Gemini và test
 
-Chạy lệnh từ thư mục repository. Cần Python **3.12** và Flutter có Dart **>=3.13.1 <4.0.0**.
-CI dùng Flutter 3.47.1; lượt local 15/11 chuẩn bị SDK riêng 3.47.9.
-Flutter 3.47.0/Dart 3.13.0 không đáp ứng `pubspec.yaml`.
+8. Cài đặt
+==========
+Các lệnh dưới dùng PowerShell, chạy từ thư mục gốc repository đã tải về.
+Cần SDK và mạng để cài dependency nếu cache chưa có đủ.
 
-```powershell
-# Nếu Flutter phù hợp chưa nằm trên PATH, đặt đường dẫn SDK riêng trong mỗi terminal:
-# $env:FLUTTER_BIN = 'C:\path\to\flutter\bin\flutter.bat'
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
-# Có thể truyền: -Python 'C:\path\to\Python312\python.exe'
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1
-```
+    flutter pub get
+    py -3.12 -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
 
-Mở hai terminal tại repository, cùng cấu hình `FLUTTER_BIN` nếu cần:
+Chỉ tạo .env khi chưa có, tránh ghi đè cấu hình riêng:
 
-```powershell
-# Terminal 1
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start_backend.ps1
-# Terminal 2
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start_web.ps1
-```
+    if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
-Mở Web tại `http://127.0.0.1:7357`, API health tại `http://127.0.0.1:8000/health`.
-Sau khi sửa source, chạy lại `scripts/start_web.ps1 -Rebuild` để build trước khi phục vụ.
-Nếu cổng mặc định bận, có thể dùng `scripts/start_backend.ps1 -Port 8090` và
-`scripts/start_web.ps1 -Port 7390 -ApiUrl http://127.0.0.1:8090`.
-Đặt `WEB_ORIGINS=http://127.0.0.1:7390` trong terminal backend trước khi chạy.
-Chỉ định `-ApiUrl` sẽ build lại bundle vì URL được gắn ở lúc biên dịch.
-Script setup từ chối `.venv` khác Python 3.12; môi trường kiểm tra tương thích 3.13
-ở lượt 15/11 không thay baseline CI. Dùng checkout riêng với Python 3.12 để tái lập baseline.
+Điền các biến SMTP/Gemini cần dùng trong .env, không đưa secret vào repo.
+scripts/setup.ps1 là lựa chọn tiện lợi để tạo venv và cài Python/Flutter
+dependencies; script KHÔNG tự sao chép .env.example, vẫn cần bước .env ở trên.
+Script tìm Flutter qua FLUTTER_BIN hoặc PATH; có thể truyền -Python cho setup.
 
-`scripts/start_backend.ps1` tự đọc `.env` ở thư mục gốc. Với Gmail, điền
-`SMTP_USERNAME` và `SMTP_PASSWORD` (Google App Password) rồi khởi động lại.
-`.env.example` là mẫu các biến. Biến đã đặt trong terminal được ưu tiên.
-Không cần email/LLM thật để chạy các test fixture; các test đó không chứng minh dịch vụ thật hoạt động.
+9. Chạy dự án local
+==================
+Terminal 1 — backend:
 
-## Hoàn thiện bản nộp
+    .\.venv\Scripts\python.exe -m uvicorn backend.app:create_app --factory --host 127.0.0.1 --port 8000 --env-file .env
 
-1. Lưu kết quả nghiệm thu OTP qua Gmail trên Web Azure và APK release, đối chiếu minh chứng AI trên hai nền tảng với các mục tự chấm.
-2. Đưa URL Web Azure vào `release/web-url.txt` và APK đã ký vào `release/app-release.apk` trong bộ nộp.
-3. Chạy các luồng còn thiếu trên artifact cuối: IME, offline/relaunch, khóa/background,
-   tệp bảo vệ, nhãn và hai client đổi quyền khi đang sửa.
-4. Hoàn tất Rubric gốc và video hai thành viên. Kèm ảnh Insights nếu tự nhận đạt tiêu chí teamwork.
-   Đóng gói source có `.git`, thư mục release và bản Readme có tài khoản chấm, rồi giải nén kiểm tra.
+Terminal 2 — Web debug:
 
-Xem [release/backup](docs/RELEASE_AND_BACKUP.md),
-[AI](docs/AI_FEATURES.md), [email](docs/EMAIL_DELIVERY.md).
-Không dùng các bước local thay nghiệm thu release hoặc tự đánh dấu đủ 32 tiêu chí.
+    flutter run -d chrome --web-port 7357 --dart-define=API_URL=http://127.0.0.1:8000
 
-## Setup trên Windows
+Có thể thay chrome bằng edge. WEB_ORIGINS phải chứa origin trình duyệt;
+.env.example đã có http://localhost:7357 và http://127.0.0.1:7357.
+API_URL được đọc ở lib/main.dart lúc compile, không lấy tự động từ .env.
 
-Để bật AI, điền `GEMINI_API_KEY` trong file `.env` ở gốc dự án, cùng file dùng
-cho SMTP. Nếu chưa có file, sao chép `.env.example` thành `.env`. Dùng key của
-project Free Tier trong Google AI Studio. Backend mặc định dùng `gemini-3.1-flash-lite`.
-[Hướng dẫn cấu hình AI](docs/AI_FEATURES.md).
+Android emulator tiêu chuẩn của Android Studio (thay <android-device-id>):
 
-```dotenv
-GEMINI_API_KEY=
-```
+    flutter run -d <android-device-id> --dart-define=API_URL=http://10.0.2.2:8000
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start_backend.ps1
-```
+Với thiết bị USB có adb, có thể chuyển tiếp cổng rồi dùng loopback:
 
-Khởi động lại backend sau khi cập nhật key. Git bỏ qua file `.env`. Khi deploy,
-đặt key trong biến môi trường hoặc secret store của backend. AI UI thông báo
-trước khi gửi ghi chú vì Google có thể dùng dữ liệu Free Tier để cải thiện sản phẩm.
+    adb -s <android-device-id> reverse tcp:8000 tcp:8000
+    flutter run -d <android-device-id> --dart-define=API_URL=http://127.0.0.1:8000
 
-Nghiệm thu local có provider double tường minh, không gọi Google:
+Các lệnh flutter run trên dùng debug. android/app/src/debug/AndroidManifest.xml
+bật cleartext HTTP; manifest release không bật tùy chọn này. APK release dùng HTTPS.
+Không dùng 127.0.0.1 trên điện thoại để gọi máy tính nếu chưa adb reverse.
 
-```powershell
-# Terminal fixture; chỉ loopback và ghi nhãn không phải LLM.
-& .\.venv\Scripts\python.exe scripts/ai_fixture.py --allow-test-provider
-& .\.venv\Scripts\python.exe scripts/qa_ai.py --url http://127.0.0.1:8012 --output output/ai-http-fixture.json
-# Android debug/emulator cần adb reverse8012, giống hướng dẫn integration bên dưới.
-& 'D:\Android\sdk\platform-tools\adb.exe' reverse tcp:8012 tcp:8012
-& 'C:\Users\LENOVO\flutter-sdk\bin\flutter.bat' drive --driver=test_driver/ai.dart --target=integration_test/ai_flow_test.dart -d emulator-5554 --dart-define=API_URL=http://127.0.0.1:8012 --enable-software-rendering --no-enable-impeller
-# Sau khi cấu hình key Free Tier: Gemini thật với SQLite tạm và SMTP tắt.
-& .\.venv\Scripts\python.exe scripts/qa_ai.py --live --output output/ai-live.json
-```
+Script thay thế: scripts/start_backend.ps1 khởi động API local;
+scripts/start_web.ps1 phục vụ build/web tại cổng 7357, build khi thiếu asset
+hoặc có -Rebuild/-ApiUrl. Đây là Web release local, không phải hot reload.
 
-`--live` dùng API FastAPI qua ASGI, gửi ghi chú mẫu đến Gemini và lưu kết quả QA.
-Dùng `--live --serve 18245` để chạy Web và Android với SQLite tạm, SMTP tắt.
-[Các lệnh kiểm tra Web và Android](docs/AI_FEATURES.md#cấu-hình-gemini-free-tier).
-Hai AI routes chỉ đọc bản server; summary không overwrite/autosave vào note, pending draft
-bị chặn. Q&A retrieval lọc quyền/unlock trước prompt, recheck mọi nguồn sau inference;
-result ở RAM, citation mở note thật với recheck. Câu hỏi tổng quan dùng tối đa sáu ghi chú gần nhất. Xem phạm vi trong AI_FEATURES.md.
+10. Chạy test
+=============
+Unit và widget:
 
-Flutter3.47.1/Dart3.13.1 là phiên bản CI đã chốt; SDK Dart phải thỏa ^3.13.1.
-Flutter3.47.0/Dart3.13.0 không đủ. Đặt Flutter phù hợp trên PATH hoặc FLUTTER_BIN
-(đường dẫn flutter.bat); có thể dùng SDK riêng để không đổi SDK của dự án khác.
-Python 3.12 cần sẵn, cùng phiên bản minor với CI. Khi tạo .venv, setup ưu tiên
--Python, rồi PYTHON_BIN, rồi py -3.12, cuối cùng python trên PATH. Script kiểm tra
-đúng Python 3.12 trước cài dependencies; không tự tải runtime hoặc xóa .venv cũ.
-Máy dùng runtime ngoài PATH truyền -Python với đường dẫn thật, không dùng WindowsApps stub.
+    flutter test
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1
-# Máy khác:
-powershell -ExecutionPolicy Bypass -File scripts/setup.ps1 -Python C:\Python312\python.exe
-powershell -ExecutionPolicy Bypass -File scripts/check.ps1
-```
+Backend:
 
-Chạy backend và Web ở hai terminal:
+    .\.venv\Scripts\python.exe -m pytest backend/tests -q
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/start_backend.ps1
-powershell -ExecutionPolicy Bypass -File scripts/start_web.ps1
-```
+Kiểm tra chất lượng bổ sung:
 
-Nếu7357 đã có server khác, dùng scripts/start_web.ps1 -Port 7358, không dừng server đó.
-Khi dùng port khác, đặt WEB_ORIGINS gồm origin mới trước khi khởi động backend (ví dụ
-http://127.0.0.1:7358,http://localhost:7358); không dùng wildcard.
+    flutter pub get --enforce-lockfile
+    dart format --output=none --set-exit-if-changed lib test integration_test test_driver
+    flutter analyze
 
-Backend http://127.0.0.1:8000, /health, /docs. Web port7357 mặc định; start_web phục vụ release local,
-tự build nếu chưa có worker. Sau sửa source chạy scripts/build.ps1 -Target web rồi reload.
-Backend đọc NOTETOGETHER_DB và WEB_ORIGINS từ process environment. Launcher PowerShell
-nạp `.env` qua Uvicorn. Khi tự gọi Uvicorn, truyền `--env-file .env` nếu cần.
-CORS cần origin chính xác. API_URL chỉ là public URL, không secret.
-Tạo tài khoản test email/display name/password≥10 ký tự hai lần, tự login và giữ banner unverified.
-Để chấm trên Azure, dùng hai tài khoản và ghi chú mẫu ở mục **Tài khoản chấm và ghi chú mẫu**.
+Integration Android (backend mục 9 phải đang chạy; thay device ID):
 
-Ngày 22/11/2026, mục **Giao diện → Bảng màu giao diện** có 10 bảng phối sáng/tối, gồm bốn lựa chọn mới Rạn san hô, Hạ chí, Cực quang và Đầm phá. Chi tiết trong docs/COLOR_PALETTES.md.
+    flutter test integration_test/note_flow_test.dart -d <android-device-id> --dart-define=API_URL=http://10.0.2.2:8000
+
+Thiết bị USB: chạy adb reverse như mục 9 rồi đổi API_URL thành http://127.0.0.1:8000.
+Dùng backend local và thiết bị/profile thử riêng: test đăng ký tài khoản mới,
+tạo dữ liệu thật, đăng xuất phiên đang lưu và không dọn tài khoản server sau test.
+Test tạo phiên xác thực, mở editor và tự lưu; đóng/mở lại database; sửa/tạo
+khi backend không truy cập được; kết nối lại và kiểm tra notes/preferences.
+Đây không phải kiểm thử gõ form đăng nhập thủ công. test_driver/integration_test.dart
+có integrationDriver cho luồng flutter drive; lệnh ở trên chọn target Android.
+
+Ba unit test tiêu biểu trong test/domain_test.dart:
+- Pinned time is descending, unpinned follows, tie-break is stable
+- Invalid draft persists without creating remote operations
+- Offline operations preserve immutable payload and sequential base revisions
+
+Ba widget test tiêu biểu trong test/widgets_test.dart:
+- A failed older draft does not mark a newer saved draft as failed
+- Closing an editor with a pending draft retires its timer
+- Repeated back while saving returns to the library once
+
+Một integration test trong integration_test/note_flow_test.dart:
+- Real backend registration, auto-save and persistent reopen
+
+Các lệnh là hướng dẫn tái lập, không phải tuyên bố đã PASS tại bản checkout này.
+Widget test không thay thế nghiệm thu trình duyệt, thiết bị hoặc screen reader thật.
+
+11. Build release
+=================
+Web:
+
+    flutter build web --release --no-web-resources-cdn --dart-define=API_URL=https://notetogether-029218.malaysiawest.cloudapp.azure.com
+    .\.venv\Scripts\python.exe scripts/prepare_web_offline.py
+
+Đầu ra: build/web. Bước Python tạo manifest offline shell cho bundle vừa build;
+scripts/build.ps1 -Target web cũng thực hiện bước này. Cần phục vụ qua HTTP/HTTPS.
+
+Trước khi build APK, tạo keystore riêng bằng keytool (mật khẩu nhập tương tác):
+
+    keytool -genkeypair -v -keystore android/upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+
+Tạo android/key.properties ở máy build với bốn khóa:
+storeFile=upload-keystore.jks, keyAlias=upload, storePassword và keyPassword.
+Mỗi khóa nằm trên một dòng; điền hai giá trị mật khẩu riêng trên máy build.
+Đường dẫn storeFile tương đối được tính từ thư mục android/.
+Không commit key.properties, keystore hoặc mật khẩu; giữ bản sao khóa an toàn.
+Gradle từ chối release nếu thiếu cấu hình/keystore hoặc dùng debug signing.
+
+    flutter build apk --release --dart-define=API_URL=https://notetogether-029218.malaysiawest.cloudapp.azure.com
+
+Đầu ra: build/app/outputs/flutter-apk/app-release.apk.
+Build smoke trong CI build APK debug, không chứng minh APK release đã được ký.
+
+12. Cấu hình và biến môi trường
+==============================
+Các biến dưới có trong .env.example, được backend đọc; giữ .env ngoài Git.
+
+Biến                 | Ý nghĩa / mặc định                         | Bắt buộc
+NOTETOGETHER_DB       | Tệp SQLite, backend/state/app.sqlite3       | Không, có mặc định
+WEB_ORIGINS          | Origin CORS, danh sách cách nhau dấu phẩy  | Đặt đúng origin khi chạy Web
+SMTP_HOST            | SMTP server, suy ra smtp.gmail.com cho Gmail | Khi dùng SMTP ngoài Gmail
+SMTP_PORT            | Cổng SMTP, mẫu dùng 587                    | Không, có mặc định
+SMTP_SECURITY        | starttls hoặc ssl, mẫu starttls           | Không, có mặc định
+SMTP_USERNAME        | Tài khoản xác thực SMTP                   | Khi dùng Gmail SMTP
+SMTP_PASSWORD        | Secret SMTP; Gmail dùng App Password      | Khi dùng Gmail SMTP
+SMTP_FROM            | Địa chỉ gửi, có thể suy ra từ Gmail       | Khi provider không suy ra được
+SMTP_TIMEOUT         | Timeout giây, mặc định 3                  | Không
+SMTP_CA_FILE         | Tệp CA riêng cho TLS thử nghiệm           | Không, mặc định trust store hệ thống
+MAIL_OUTBOX_KEY_FILE  | Khóa mail riêng; mặc định DB + .mail-key   | Không, tự tạo khi cấu hình gửi
+GEMINI_API_KEY       | Secret gọi Gemini, chỉ phía backend       | Một trong hai nguồn key để bật AI
+GEMINI_API_KEY_FILE  | Tệp secret thay cho GEMINI_API_KEY         | Không nếu có key trực tiếp
+GEMINI_MODEL         | Model, mẫu gemini-3.1-flash-lite           | Không, có mặc định
+GEMINI_IPV6          | 1 chọn IPv6 cho Gemini, mặc định 0         | Không; cần IPv6 egress hoạt động
+
+Để tắt SMTP, để trống host và credentials. Không coi chế độ tắt/test là gửi email thật.
+AI tắt khi không có key hợp lệ để cấu hình provider; API key trực tiếp ưu tiên hơn file.
+API_URL là --dart-define phía Flutter, không nằm trong .env.example; cần build lại khi đổi.
+/health báo status, email_delivery và ai; ai=configured không chứng minh provider gọi thành công.
+
+13. Triển khai công khai
+=======================
+URL Web dùng cho bản nộp:
+https://notetogether-029218.malaysiawest.cloudapp.azure.com
+
+Workflow: .github/workflows/azure-web-deploy.yml (Deploy Web to Azure).
+Cấu hình AZURE_DEPLOY_HOST, AZURE_DEPLOY_USER và environment azure-production
+với secrets AZURE_DEPLOY_SSH_KEY, AZURE_DEPLOY_KNOWN_HOSTS. Host phải khớp URL
+ở trên nếu dùng các lệnh build trong tài liệu này.
+Workflow chạy sau Quality thành công cho push master, hoặc thủ công từ master;
+đóng gói Web/backend, chuyển lên VM và kích hoạt qua deploy/azure/activate.sh.
+Caddy phục vụ Web và API qua HTTPS; dữ liệu backend nằm trong volume riêng.
+
+Kiểm tra dịch vụ từ máy có mạng:
+
+    Invoke-RestMethod https://notetogether-029218.malaysiawest.cloudapp.azure.com/health
+
+Đối chiếu status=ok; kiểm tra thêm đăng nhập/lưu/đọc ghi chú, SMTP và AI thật.
+
+14. Artifact native
+===================
+Tên file đóng gói dự kiến: release/app-release.apk.
+Sau build/ký và kiểm tra artifact, sao chép từ build/app/outputs/flutter-apk/app-release.apk
+vào thư mục release khi chuẩn bị bộ nộp; đường dẫn dự kiến không khẳng định file đã tồn tại.
+Theo pubspec.yaml: versionName 1.0.0, versionCode 1 (version: 1.0.0+1),
+trừ khi build có --build-name/--build-number ghi đè.
+minSdk lấy flutter.minSdkVersion; extension SDK đã đọc có minSdk 24 (Android 7.0).
+Cần đối chiếu manifest APK cuối để xác nhận mức Android tối thiểu của artifact nộp.
+Application ID: vn.edu.notetogether.note_together.
+
+15. Tài khoản chấm
+=================
+Repo công khai không chứa mật khẩu. Bổ sung thông tin riêng khi đóng gói bản nộp.
+
+Vai trò                   | Email               | Mật khẩu
+Minh An — chủ ghi chú     | <điền khi đóng gói>  | <điền khi đóng gói>
+Khánh Linh — cộng tác viên | <điền khi đóng gói>  | <điền khi đóng gói>
+
+Dữ liệu mẫu cần chuẩn bị/đối chiếu trên backend chấm: Minh An sở hữu
+“Biên bản khảo sát thư viện”, chia sẻ quyền chỉnh sửa cho Khánh Linh;
+“Lịch khảo sát thư viện” và “Phiếu phỏng vấn bạn đọc” là ghi chú mẫu riêng.
+Repo không chứng minh các tài khoản/dữ liệu này đang tồn tại trên dịch vụ công khai.
+Bản Readme.txt trong thư mục nộp cần được điền đầy đủ mật khẩu lúc đóng gói;
+repo công khai nên không ghi mật khẩu ở đây. Chỉ sửa bản nộp riêng, không commit secret.
+
+16. Giới hạn đã biết
+====================
+- Gemini có thể trả quota/rate-limit; backend xử lý HTTP 429 thành AI_QUOTA.
+  Không đảm bảo quota Free Tier hay khả dụng của model; AI chỉ đọc bản server đã lưu.
+- Chọn ảnh/video/tệp qua file_selector; chưa có luồng camera trực tiếp.
+- Tệp đính kèm cần online, chưa có durable media outbox hoặc replay offline.
+- Web dùng cơ chế lưu khóa của trình duyệt, không có bảo đảm bảo vệ tương đương
+  keystore Android; mã hóa local không loại bỏ rủi ro XSS hoặc mất site storage.
+- SSE là invalidate rồi tải lại qua API có ACL; không có OT/CRDT hay merge từng ký tự.
+- Retry định kỳ 15 giây, chưa dùng exponential backoff. Offline không phát hiện
+  ngay việc bị thu hồi quyền; reconnect phải kiểm tra lại server.
+- Không bảo đảm mọi phím gõ được lưu nếu OS/browser bị đóng trước database commit.
+- SQLite và cấu hình một VM hướng tới quy mô nhỏ, không phải triển khai nhiều instance.
+- Test tự động và /health không thay thế kiểm tra APK ký, email nhận thật, AI thật,
+  accessibility hoặc nghiệm thu hai bản phát hành.
+
+17. Tài liệu chi tiết
+====================
+Các đường dẫn tương đối bên dưới tính từ gốc repository:
+
+docs/ARCHITECTURE.md — lớp, state và luồng dữ liệu.
+docs/OFFLINE_SYNC.md — outbox, xung đột, offline.
+docs/SECURITY_AND_PERMISSIONS.md — xác thực và kiểm tra quyền.
+docs/SHARING_AND_PERMISSIONS.md — chia sẻ và vai trò.
+docs/NOTE_PROTECTION.md — khóa ghi chú, grant, vault.
+docs/REALTIME_COLLABORATION.md — SSE và làm mới.
+docs/AI_FEATURES.md — tóm tắt, hỏi đáp, nguồn dữ liệu.
+docs/EMAIL_DELIVERY.md — SMTP và hàng đợi email.
+docs/PRIVATE_ATTACHMENTS.md — tệp đính kèm riêng tư.
+docs/AZURE_WEB_DEPLOYMENT.md — triển khai Azure/Caddy.
+docs/TEST_PLAN.md — kế hoạch kiểm tra.
+docs/REQUIREMENTS_MATRIX.md — đối chiếu tiêu chí và phạm vi bằng chứng.
+docs/TEAM_CONTRIBUTIONS.md — thông tin thành viên và đóng góp đã ghi nhận.
+docs/adr/0001-local-backend-and-client.md — quyết định kiến trúc.
