@@ -17,7 +17,7 @@ def test_listing_has_bounded_queries_and_matches_authorized_detail(env, monkeypa
         for i in range(count):
             conn.execute('INSERT INTO notes(id,owner_id,title,content,revision,updated_at,labels) VALUES (?,?,?,?,1,?,?)',
                          (f'n{i}', owner_id, 'Title', 'Text', '2026-10-03', json.dumps(['b', 'a'])))
-            conn.execute('INSERT INTO shares VALUES (?,?,?,?)',
+            conn.execute('INSERT INTO shares (note_id,user_id,role,shared_at) VALUES (?,?,?,?)',
                          (f'n{i}', recipient['user']['id'], 'viewer' if i % 2 else 'editor', '2026-10-03'))
     conn.close()
     original, queries = sqlite3.connect, []

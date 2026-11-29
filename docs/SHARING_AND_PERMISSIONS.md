@@ -25,6 +25,33 @@ UI chưa nghiệm thu, API owner/grant/relock đã có tests.
 
 ## API và consistency
 
+### Thông báo trong app (P3)
+
+- Migration additive thêm `shares.seen_at`; DB cũ được backfill bằng `shared_at`
+  một lần để không thông báo lại lịch sử. Share mới có `seen_at=NULL`.
+- Đổi viewer ↔ editor đặt lại chưa xem; gửi cùng quyền và replay operation đã
+  nhận giữ nguyên trạng thái. Thu hồi xóa thông báo cùng dòng share.
+- Metadata `share_seen` chỉ trả cho chính người nhận. Owner không nhận trường này.
+  `POST /notes/{id}/shares/seen` idempotent, chỉ người nhận còn quyền; owner,
+  người lạ, người bị thu hồi và note không tồn tại trả 404. Đánh dấu đã xem không
+  cấp grant đọc nội dung khóa và không đổi revision nội dung/share catalogue.
+- Danh sách/cache ghi chú khóa vẫn giữ đúng sáu trường công khai cũ.
+  `GET /me/share-notifications` trả riêng `note_id` và `share_seen` cho tài khoản
+  hiện tại, không tên, email, thời điểm hay nội dung. Flutter dùng kết quả này
+  trong RAM cho note khóa, không ghi vào cache danh sách.
+- Điều hướng Được chia sẻ có badge và semantics đếm ghi chú chưa xem; thẻ grid/list
+  có chip Mới. Share mới nhận qua sync/SSE khi thư viện đang mở có SnackBar và nút Mở.
+  Note khóa chỉ hiện câu thông báo chung, không tên chủ. Remote lock/revoke gỡ
+  SnackBar cũ chứa danh tính. Mở editor/reader đánh dấu đã xem lạc quan; offline
+  retry ở chu kỳ sync tiếp theo. Retry chỉ nằm trong RAM; đóng app trước ACK có
+  thể làm badge hiện lại, không ảnh hưởng dữ liệu ghi chú.
+- Không tích hợp email chia sẻ trong P3: hàng đợi hiện tại phục vụ OTP; không
+  thêm gửi SMTP trực tiếp có thể chặn request hoặc dùng sai định dạng hàng đợi.
+- Test bổ sung: `backend/tests/test_share_notification.py` và
+  `test/share_notification_test.dart`. Trong sandbox lượt này pytest, Flutter
+  analyze/test và kiểm tra hai trình duyệt/Android **CHƯA CHẠY** do thiếu Python,
+  dependencies và quyền ghi cache SDK; không coi các test mới là đã PASS.
+
 - GET `/notes/{id}/shares`: owner + grant nếu khóa; revision riêng và recipients.
 - POST `/notes/{id}/shares/sync`: strict payload gồm op_id, base_revision và action.
   Add dùng recipients[{email,role}]; role dùng user_id/role; revoke dùng user_id.

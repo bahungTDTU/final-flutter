@@ -63,6 +63,9 @@ class _EditorScreenState extends State<EditorScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(c.markShareSeen(widget.id));
+    });
     WidgetsBinding.instance.addObserver(this);
     account = c.user!['id'] as String;
     final note = c.notes.where((n) => n.id == widget.id).firstOrNull;

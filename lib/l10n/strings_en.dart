@@ -1,6 +1,11 @@
 // English UI resources. Vietnamese source messages are stable keys.
 // Arguments are inserted once; user content is never translated.
 const englishMessages = <String, String>{
+  '{0} ghi chú mới được chia sẻ': '{0} newly shared notes',
+  '{0} vừa chia sẻ một ghi chú với bạn': '{0} just shared a note with you',
+  'Bạn có một ghi chú mới được chia sẻ': 'A new note has been shared with you',
+  'Mới': 'New',
+  'Mở': 'Open',
   'Ghi chú đã thay đổi. Hãy kiểm tra lại trước khi xóa.':
       'This note has changed. Review it before deleting it.',
   'Tiêu đề vượt giới hạn 200 mã Unicode. Bản nháp vẫn được giữ.':

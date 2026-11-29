@@ -249,6 +249,9 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(c.markShareSeen(widget.id));
+    });
     reader = ProtectedReader(
       c,
       widget.id,

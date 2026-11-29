@@ -19,7 +19,7 @@ def listing_fixture():
         conn.execute('INSERT INTO notes(id,owner_id,title,content,revision,updated_at) VALUES (?,?,?,?,1,?)',
                      (f'n{index:02}', owner, 'Title', 'Body', '2026-10-23'))
         if index >= 25:
-            conn.execute('INSERT INTO shares VALUES (?,?,?,?)',
+            conn.execute('INSERT INTO shares (note_id,user_id,role,shared_at) VALUES (?,?,?,?)',
                          (f'n{index:02}', 'owner', 'viewer', '2026-10-23'))
     conn.execute("UPDATE notes SET password='locked' WHERE id='n26'")
     conn.execute("UPDATE notes SET deleted=1 WHERE id='n27'")

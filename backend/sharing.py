@@ -42,6 +42,12 @@ def touch_shares(conn, note_id):
     conn.execute('INSERT INTO share_versions VALUES (?,1) ON CONFLICT(note_id) DO UPDATE SET revision=revision+1', (note_id,))
 
 
+def migrate_share_notifications(conn):
+    if 'seen_at' not in {row[1] for row in conn.execute('PRAGMA table_info(shares)')}:
+        conn.execute('ALTER TABLE shares ADD COLUMN seen_at TEXT NULL')
+        conn.execute('UPDATE shares SET seen_at=shared_at')
+
+
 def share_catalogue(conn, note_id):
     rows = conn.execute('SELECT u.id AS user_id,u.name,u.email,s.role,s.shared_at FROM shares s '
                         'JOIN users u ON u.id=s.user_id WHERE s.note_id=? ORDER BY s.shared_at,u.id', (note_id,)).fetchall()
@@ -56,7 +62,31 @@ def shared_metadata(conn, note, role):
     return {'shared_by': dict(owner)}
 
 
-def install_share_routes(app, db, authenticate, access, now):
+def install_share_routes(app, db, authenticate, access, now, validate_session):
+    @app.get('/me/share-notifications')
+    def notifications(identity=Depends(authenticate)):
+        # No identities, timestamps or content, including for protected notes.
+        with db() as conn:
+            validate_session(conn, identity)
+            return [{'note_id': row['note_id'], 'share_seen': bool(row['share_seen'])} for row in conn.execute(
+                'SELECT s.note_id, s.seen_at IS NOT NULL AS share_seen FROM shares s '
+                'JOIN notes n ON n.id=s.note_id WHERE s.user_id=? AND n.deleted=0',
+                (identity[0],))]
+
+    @app.post('/notes/{note_id}/shares/seen')
+    def seen(note_id: str, identity=Depends(authenticate)):
+        with db() as conn:
+            access(conn, note_id, identity, unlocked=False)
+            row = conn.execute(
+                'SELECT 1 FROM shares s JOIN notes n ON n.id=s.note_id '
+                'WHERE s.note_id=? AND s.user_id=? AND n.deleted=0 AND n.owner_id!=?',
+                (note_id, identity[0], identity[0])).fetchone()
+            if not row:
+                raise HTTPException(404, 'Note not found')
+            conn.execute('UPDATE shares SET seen_at=? WHERE note_id=? AND user_id=? AND seen_at IS NULL',
+                         (now(), note_id, identity[0]))
+            return {'ok': True}
+
     @app.get('/notes/{note_id}/shares')
     def listing(note_id: str, response: Response, identity=Depends(authenticate)):
         with db() as conn:
@@ -97,13 +127,14 @@ def install_share_routes(app, db, authenticate, access, now):
                     targets.append((user['id'], row.role))
                 stamp = now()
                 for user_id, role in targets:
-                    conn.execute('INSERT INTO shares VALUES (?,?,?,?)', (note_id, user_id, role, stamp))
+                    conn.execute('INSERT INTO shares (note_id,user_id,role,shared_at) VALUES (?,?,?,?)', (note_id, user_id, role, stamp))
             else:
                 row = conn.execute('SELECT role FROM shares WHERE note_id=? AND user_id=?', (note_id, body.user_id)).fetchone()
                 if body.action == 'role':
                     if not row:
                         raise HTTPException(409, {'message': 'Recipient was revoked', 'current': share_catalogue(conn, note_id)})
-                    conn.execute('UPDATE shares SET role=? WHERE note_id=? AND user_id=?', (body.role, note_id, body.user_id))
+                    conn.execute('UPDATE shares SET seen_at=CASE WHEN role!=? THEN NULL ELSE seen_at END, '
+                                 'role=? WHERE note_id=? AND user_id=?', (body.role, body.role, note_id, body.user_id))
                 else:
                     conn.execute('DELETE FROM shares WHERE note_id=? AND user_id=?', (note_id, body.user_id))
                 targets = [(body.user_id, body.role)]

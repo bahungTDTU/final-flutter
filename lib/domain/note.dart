@@ -19,6 +19,7 @@ class Note {
     this.sharedByName,
     this.sharedByEmail,
     this.sharedAt,
+    this.shareSeen,
     this.protectionVersion = 0,
   });
   final String id, title, content, updatedAt, role;
@@ -33,6 +34,7 @@ class Note {
   bool get isShared => shared || role != 'owner' || sharedCount > 0;
   String get plainContent => plainNoteContent(content);
   final String? sharedByName, sharedByEmail, sharedAt;
+  final bool? shareSeen;
   factory Note.fromJson(Map<String, dynamic> json) => Note(
     id: json['id'] as String,
     title: json['title'] as String? ?? 'Ghi chú đã khóa',
@@ -49,6 +51,9 @@ class Note {
     sharedByName: (json['shared_by'] as Map?)?['name'] as String?,
     sharedByEmail: (json['shared_by'] as Map?)?['email'] as String?,
     sharedAt: json['shared_at'] as String?,
+    shareSeen: json['role'] == 'owner'
+        ? null
+        : json['share_seen'] as bool? ?? true,
     protectionVersion: json['protection_version'] as int? ?? 0,
   );
   Map<String, dynamic> toJson() => {
@@ -67,6 +72,7 @@ class Note {
       'shared_count': sharedCount,
       'shared_by': {'name': sharedByName, 'email': sharedByEmail},
       'shared_at': sharedAt,
+      if (role != 'owner') 'share_seen': shareSeen ?? true,
     },
   };
 
@@ -115,6 +121,7 @@ class Note {
     sharedByName: remote.sharedByName,
     sharedByEmail: remote.sharedByEmail,
     sharedAt: remote.sharedAt,
+    shareSeen: remote.shareSeen,
   );
 }
 

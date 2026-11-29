@@ -24,7 +24,7 @@ from backend.email_delivery import delivery_from_environment, valid_email
 from backend.email_queue import EmailQueue, migrate_email_tokens
 from backend.avatars import install_avatar_routes
 from backend.attachments import install_attachment_routes
-from backend.sharing import install_share_routes, touch_shares, shared_metadata
+from backend.sharing import install_share_routes, touch_shares, shared_metadata, migrate_share_notifications
 from backend.realtime import install_tracking, install_realtime_routes
 from backend.catalogue import migrate, install_label_routes, normalize_labels, note_labels
 from backend.note_listing import list_visible_notes
@@ -184,6 +184,7 @@ def create_app(db_path=None, *, email_delivery=None, ai_provider=None, start_ema
         conn.execute('BEGIN IMMEDIATE')
         migrate(conn)
         migrate_email_tokens(conn)
+        migrate_share_notifications(conn)
         install_tracking(conn)
         install_session_catalogue(conn, digest)
 
@@ -323,8 +324,9 @@ def create_app(db_path=None, *, email_delivery=None, ai_provider=None, start_ema
         if note['password']:
             result['protection_version'] = note['protection_version']
         if role != 'owner' and identity is not None:
-            row = conn.execute('SELECT shared_at FROM shares WHERE note_id=? AND user_id=?', (note['id'], identity[0])).fetchone()
+            row = conn.execute('SELECT shared_at,seen_at FROM shares WHERE note_id=? AND user_id=?', (note['id'], identity[0])).fetchone()
             result['shared_at'] = row['shared_at'] if row else None
+            result['share_seen'] = row['seen_at'] is not None if row else True
         return result
 
     @app.get('/health')
@@ -335,7 +337,7 @@ def create_app(db_path=None, *, email_delivery=None, ai_provider=None, start_ema
     install_avatar_routes(app, db, authenticate, validate_session, profile)
     install_label_routes(app, db, authenticate, validate_session, digest)
     install_attachment_routes(app, db, authenticate, access, now)
-    install_share_routes(app, db, authenticate, access, now)
+    install_share_routes(app, db, authenticate, access, now, validate_session)
     install_realtime_routes(app, authenticate, origins)
     install_ai_routes(app, db, authenticate, validate_session, access)
     install_session_routes(app, db, read_db, authenticate, validate_session, check_password)
@@ -624,7 +626,9 @@ def create_app(db_path=None, *, email_delivery=None, ai_provider=None, start_ema
             if user['id'] == identity[0]:
                 raise HTTPException(422, 'Cannot share with yourself')
             # Upsert is also the deliberate role-change endpoint.
-            conn.execute('INSERT INTO shares VALUES (?,?,?,?) ON CONFLICT(note_id,user_id) DO UPDATE SET role=excluded.role',
+            conn.execute('INSERT INTO shares (note_id,user_id,role,shared_at) VALUES (?,?,?,?) '
+                         'ON CONFLICT(note_id,user_id) DO UPDATE SET '
+                         'seen_at=CASE WHEN shares.role!=excluded.role THEN NULL ELSE shares.seen_at END, role=excluded.role',
                          (note_id, user['id'], body.role, now()))
             touch_shares(conn, note_id)
             conn.execute('DELETE FROM grants WHERE note_id=? AND session_digest IN (SELECT digest FROM sessions WHERE user_id=?)',
