@@ -165,12 +165,12 @@ response, citation permission, protected TTL/background, Q&A navigation và Summ
 Ngày 19/11/2026, Tóm tắt AI và Hỏi ghi chú qua FastAPI đều PASS với Gemini
 `gemini-3.1-flash-lite` thật. Summary giữ đúng hạn nộp và ghi chú gốc. Q&A
 trả đúng hạn nộp, ngân sách và hai nguồn mở được. Lượt chạy dùng ghi chú mẫu,
-SQLite tạm và tắt SMTP. [Bằng chứng Gemini thật](../evidence/2026-11-19-ai-dotenv/INDEX.md#gemini-thật).
+SQLite tạm và tắt SMTP. Bằng chứng Gemini thật.
 
 Chrome Web release local và Android emulator API 36 cũng PASS với Gemini thật
 ngày 19/11. Cả hai chạy Summary, Tạo lại, kiểm tra ghi chú gốc giữ nguyên, Q&A
 đa nguồn và mở đúng ghi chú nguồn. Nghiệm thu public HTTPS, Android release và
-video vẫn còn. [Bằng chứng Web và Android](../evidence/2026-11-19-ai-dotenv/INDEX.md#web-và-android-với-gemini-thật).
+video vẫn còn. Bằng chứng Web và Android.
 
 Nguồn kỹ thuật chính thức đã đọc:
 [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing),

@@ -8,7 +8,7 @@ public HTTPS, signed native release, SMTP/LLM thật, Rubric/video/Insights vẫ
 Sửa backend tránh quét ghi chú tài khoản khác: fixture49visible +20kunrelated,
 median11,313→0,354ms, ~905400→7200SQLite steps; không phải FPS/load production.
 PASS153backend tests, listing6tests và HTTP4roles. Backend-only,
-chưa push bản sửa mới, không đổi client/ACL/schema. [Báo cáo](SUBMISSION_PERFORMANCE_AUDIT_2026-10-23.md).
+chưa push bản sửa mới, không đổi client/ACL/schema. Báo cáo.
 
 - [ ] Deadline/ngày bắt đầu chính thức đã xác nhận.
 - [ ] 32 mục có bằng chứng hai nền tảng theo phạm vi đề; self-assessment trung thực.

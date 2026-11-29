@@ -8,7 +8,7 @@ from uuid import uuid4
 import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
-FIXTURE = ROOT / 'evidence/2026-10-02-realtime/web-fixture.json'
+FIXTURE = ROOT / 'output/2026-10-02-realtime/web-fixture.json'
 PASSWORD = 'local-realtime-fixture-123'
 
 
@@ -33,6 +33,7 @@ def main():
                     'title': 'Web realtime fixture' if key == 'note' else 'Web realtime lock fixture', 'content': 'Original shared content'}, owner)
                 for role in ['editor', 'viewer']:
                     call('POST', f'/notes/{fixture[key]}/shares', {'email': fixture[role], 'role': role}, owner)
+            FIXTURE.parent.mkdir(parents=True, exist_ok=True)
             FIXTURE.write_text(json.dumps(fixture, indent=2), encoding='utf-8')
             print('Prepared disposable browser accounts and two shared notes. Public fixture password is in script.')
             return

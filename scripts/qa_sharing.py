@@ -12,7 +12,7 @@ from uuid import uuid4
 import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
-EVIDENCE = ROOT / 'evidence/2026-10-02-sharing'
+EVIDENCE = ROOT / 'output/2026-10-02-sharing'
 FIXTURE = EVIDENCE / 'web-fixture.json'
 PASSWORD = 'local-sharing-fixture-123'
 
@@ -34,6 +34,7 @@ def main():
             fixture = {role: f'web-share-{role}-{stamp}@example.test' for role in ['owner', 'recipient', 'other', 'stranger']}
             for role in ['recipient', 'other', 'stranger']:
                 call('POST', '/auth/register', {'email': fixture[role], 'name': f'Web {role}', 'password': PASSWORD, 'confirmation': PASSWORD})
+            FIXTURE.parent.mkdir(parents=True, exist_ok=True)
             FIXTURE.write_text(json.dumps(fixture, ensure_ascii=False, indent=2), encoding='utf-8')
             print('Created disposable recipient/other/stranger accounts. Owner registration is a browser step.')
             return

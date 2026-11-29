@@ -1,150 +1,41 @@
 # Preserve the exact bytes of these QA snapshots for their SHA-256 manifests.
-evidence/2026-10-06-editor-sections/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-07-project-audit/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-07-protection-status/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-07-performance/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-07-session-storage/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 # Captured CLI output intentionally contains spacing and blank lines.
-evidence/2026-10-06-editor-sections/*.txt -whitespace
-evidence/2026-10-07-project-audit/*.txt -whitespace
-evidence/2026-10-07-protection-status/*.txt -whitespace
-evidence/2026-10-07-performance/*.txt -whitespace
-evidence/2026-10-07-session-storage/*.txt -whitespace
 
 # Keep the original bytes of the new 10/10 QA snapshots and their manifests.
-evidence/2026-10-10-ordering-and-docs/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-10-productivity-workspace/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-10-workspace-polish/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-10-planner-motion/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-10-rubric-audit/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-10-workspace-publication/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 # Captured CLI output and browser scripts retain their original padding/blank lines.
-evidence/2026-10-10-ordering-and-docs/*.txt -whitespace
-evidence/2026-10-10-productivity-workspace/*.txt -whitespace
-evidence/2026-10-10-workspace-polish/*.txt -whitespace
-evidence/2026-10-10-workspace-polish/*.js -whitespace
-evidence/2026-10-10-planner-motion/*.txt -whitespace
-evidence/2026-10-10-planner-motion/*.js -whitespace
-evidence/2026-10-10-rubric-audit/*.txt -whitespace
 
 # Preserve the 11-12/10 security QA snapshot bytes and captured CLI spacing.
-evidence/2026-10-11-security-center/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-11-security-center/*.txt -whitespace
-evidence/2026-10-11-security-center/*.js -whitespace
 
 # Preserve baseline logs from the new machine without normalizing captured CLI bytes.
-evidence/2026-10-12-local-baseline/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-12-local-baseline/*.txt -whitespace
 
-# Keep the new security publication gate independent of earlier QA snapshots.
-evidence/2026-10-12-security-publication/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-12-security-publication/*.txt -whitespace
 
-# Preserve this UI refresh's logs, screenshots and SHA-256 evidence bytes.
-evidence/2026-10-12-ui-system-refresh/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-12-ui-system-refresh/*.txt -whitespace
-evidence/2026-10-12-ui-system-refresh/*.js -whitespace
 
-# Atelier is a separate UI acceptance snapshot.
-evidence/2026-10-12-atelier-ui/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-12-atelier-ui/*.txt -whitespace
-evidence/2026-10-12-atelier-ui/*.js -whitespace
 
-# Deskbook and its publication record preserve captured bytes and padding.
-evidence/2026-10-12-deskbook-layout/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-12-deskbook-layout/*.txt -whitespace
-evidence/2026-10-12-deskbook-layout/*.js -whitespace
-evidence/2026-10-12-ui-publication/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-12-ui-publication/*.txt -whitespace
 
-# Bug audit keeps failure/acceptance logs and screenshot hashes reproducible.
-evidence/2026-10-12-bug-audit/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-12-bug-audit/*.txt -whitespace
 
-# Inspector refinement preserves final screenshots and raw acceptance logs.
-evidence/2026-10-13-inspector-ui/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-13-inspector-ui/*.txt -whitespace
 
-# Current UI publication is a separate immutable evidence record.
-evidence/2026-10-13-ui-publication/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 
-# Preserve the acceptance rerun after integrating the updated master.
-evidence/2026-10-13-master-integration/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-13-master-integration/*.txt -whitespace
 
 # Upstream CLI snapshots keep their original padding; source checks stay enabled.
-evidence/2026-10-12-clean-clone-two-ui/*.txt -whitespace
-evidence/2026-10-12-current-source-acceptance/*.txt -whitespace
-evidence/2026-10-12-release-preparation/*.txt -whitespace
 
-# Publication resumed on the client date 14/10; earlier evidence stays historical.
-evidence/2026-10-14-publish-resume/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-14-publish-resume/*.txt -whitespace
 
 # Keep 19/10 backup regression CLI bytes; only the raw traceback has padded locations.
-evidence/2026-10-19-backup-hardening/*.txt -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-19-backup-hardening/regression-before.txt -whitespace
 
-# Dashboard regressions and browser acceptance preserve exact captured bytes.
-evidence/2026-10-14-dashboard-polish/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-14-dashboard-polish/*.txt -whitespace
 
 # Navigation refinement preserves screenshots, logs and manifests as captured.
-evidence/2026-10-14-desk-navigation/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-14-desk-navigation/*.txt -whitespace
 
 # Rubric/label UX audit preserves raw probes and captured screenshots.
-evidence/2026-10-14-rubric-ux-audit/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-14-rubric-ux-audit/*.txt -whitespace
 
 # Preserve exact UI audit screenshots and raw CLI diagnostics.
-evidence/2026-10-20-ui-ux-audit/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-20-ui-ux-audit/*.txt -whitespace
 
-# Preserve captured evidence bytes when publishing local acceptance.
-evidence/2026-10-15-bilingual/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-15-bilingual/*.txt -whitespace
 
-# Preserve captured evidence bytes when publishing local acceptance.
-evidence/2026-10-16-color-palettes/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-16-color-palettes/*.txt -whitespace
 
-# Preserve captured evidence bytes when publishing local acceptance.
-evidence/2026-10-18-project-audit/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-18-project-audit/*.txt -whitespace
 
-# Preserve captured evidence bytes when publishing local acceptance.
-evidence/2026-10-18-validation-fixes/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-18-validation-fixes/*.txt -whitespace
 
 # Retain the captured final blank line in these historical audit documents.
-docs/RUBRIC_AND_UX_AUDIT_2026-10-14.md whitespace=-blank-at-eof
-evidence/2026-10-14-rubric-ux-audit/INDEX.md whitespace=-blank-at-eof
 
-# Preserve Soft Studio acceptance bytes.
-evidence/2026-10-20-soft-studio/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-20-soft-studio/*.txt -whitespace
 
-# Preserve functional-audit acceptance bytes.
-evidence/2026-10-21-function-audit/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-21-function-audit/*.txt -whitespace
 
-# Preserve Android and Web runtime acceptance bytes.
-evidence/2026-10-21-android-web/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-21-android-web/*.txt -whitespace
 
-# Preserve raw project-check console evidence.
-evidence/2026-10-22-project-check/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-22-project-check/*.txt -whitespace
 
 # Preserve raw verification logs.
-evidence/2026-10-23-submission-performance/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-23-submission-performance/*.txt -whitespace
-evidence/2026-10-26-project-verification/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-10-26-project-verification/*.txt -whitespace
-
-# Preserve raw November acceptance and regression logs.
-evidence/2026-11-05-acceptance/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-11-05-acceptance/*.txt -whitespace
-evidence/2026-11-05-project-fixes/** -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
-evidence/2026-11-05-project-fixes/*.txt -whitespace

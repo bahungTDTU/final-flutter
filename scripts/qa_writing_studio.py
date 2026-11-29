@@ -10,7 +10,7 @@ BASE = 'http://127.0.0.1:8012'
 PASSWORD = 'Studio-local-2026!'
 parser = argparse.ArgumentParser()
 parser.add_argument('--output', type=Path,
-                    default=Path('evidence/2026-10-06-writing-studio/http.json'))
+                    default=Path('output/2026-10-06-writing-studio/http.json'))
 args = parser.parse_args()
 with httpx.Client(base_url=BASE, timeout=15) as api:
     def call(method, route, user=None, body=None, status=200):

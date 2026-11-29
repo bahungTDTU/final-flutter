@@ -88,7 +88,7 @@ che preview, peer MP4/TXT upload, native video position>0, ACTION_CREATE_DOCUMEN
 hash42 bytes khớp, UI delete TXT, note revision1/content giữ nguyên. Final native run còn kiểm
 tra remote-lock khi xóa-confirm: tên file che/nút disabled, tắt khóa giữ content/revision3 đúng.
 
-Logs/results/exact commands/hash/ảnh và giới hạn: [evidence index](../evidence/2026-10-01-attachments/INDEX.md).
+Logs/results/exact commands/hash/ảnh và giới hạn: evidence index.
 Không nâng thành full15/16 nghiệm thu: OS denial/cancel chưa đo, protected-reader attachments
 chưa chạy actual UI, physical device/release feature/HTTPS/public deployment/video chưa có.
 

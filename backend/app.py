@@ -1,4 +1,4 @@
-"""Local-first backend foundation. See STATUS.md for production limitations."""
+"""Local-first backend foundation. See docs/ARCHITECTURE.md."""
 import hashlib
 import json
 import os

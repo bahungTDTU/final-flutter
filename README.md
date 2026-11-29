@@ -13,13 +13,8 @@ Bạn có thể ghim hoặc bỏ ghim ngay trong thư viện khi còn viết d�
 
 Ngày 27/11, Web Azure chạy commit `4c7418b`. APK Android 1.0.0+1 đã ký và dùng cùng cây mã nguồn.
 
-- [Giao diện thích ứng, chuyển trang và kiểm thử luồng 21/11](docs/UI_UX_QA.md).
-- [Nghiệm thu Web và Android 18/11](docs/RUNTIME_ACCEPTANCE_2026-11-18.md).
-- [Nghiệm thu OTP và Gmail](evidence/2026-11-18-email-otp/INDEX.md).
-- [Kết quả kiểm tra môi trường 15/11](docs/LOCAL_READINESS_2026-11-15.md).
-- [Các việc còn thiếu](docs/REMAINING_GATES.md), [ma trận 32 tiêu chí](docs/REQUIREMENTS_MATRIX.md).
-- [Deploy Web trên Azure](docs/AZURE_WEB_DEPLOYMENT.md), [checklist bộ nộp](docs/SUBMISSION_CHECKLIST.md), [quy trình branch/PR](docs/BRANCH_WORKFLOW.md).
-- [Lịch sử triển khai và lệnh trên máy cũ](README_HISTORY.md); các kết quả trong đó chỉ áp dụng cho lần chạy được ghi.
+- [Ma trận 32 tiêu chí](docs/REQUIREMENTS_MATRIX.md).
+- [Deploy Web trên Azure](docs/AZURE_WEB_DEPLOYMENT.md), [checklist bộ nộp](docs/SUBMISSION_CHECKLIST.md).
 
 ## Tài khoản chấm và ghi chú mẫu
 
@@ -78,8 +73,8 @@ Không cần email/LLM thật để chạy các test fixture; các test đó kh�
 4. Hoàn tất Rubric gốc và video hai thành viên. Kèm ảnh Insights nếu tự nhận đạt tiêu chí teamwork.
    Đóng gói source có `.git`, thư mục release và bản Readme có tài khoản chấm, rồi giải nén kiểm tra.
 
-Xem [release/backup](docs/RELEASE_AND_BACKUP.md), [nghiệm thu native](docs/NATIVE_OS_ACCEPTANCE.md),
-[AI](docs/AI_FEATURES.md), [email](docs/EMAIL_DELIVERY.md) và [kế hoạch C0–C5](docs/COMPLETION_PLAN_2026-10-19.md).
+Xem [release/backup](docs/RELEASE_AND_BACKUP.md),
+[AI](docs/AI_FEATURES.md), [email](docs/EMAIL_DELIVERY.md).
 Không dùng các bước local thay nghiệm thu release hoặc tự đánh dấu đủ 32 tiêu chí.
 
 ## Setup trên Windows
