@@ -1,7 +1,9 @@
 import json
 import sqlite3
+import time
 from uuid import uuid4
 
+import anyio
 import httpx
 import pytest
 from fastapi import HTTPException
@@ -300,36 +302,49 @@ def test_gemini_wire_protocol_bounds_and_prompt_data_are_separate():
         GeminiProvider('key', 'model/path?key=bad')
 
 
-def test_configured_gemini_ipv6_uses_a_fresh_transport_per_request(monkeypatch):
+@pytest.mark.parametrize('retry', [False, True])
+def test_configured_gemini_ipv6_uses_a_fresh_transport_per_request(monkeypatch, retry):
     addresses = []
+    calls = []
 
     def send(request):
+        calls.append(request)
         assert request.url.host == 'generativelanguage.googleapis.com'
         assert request.headers['x-goog-api-key'] == 'local-test-key'
+        if retry and len(calls) % 2:
+            raise httpx.ConnectTimeout('test IPv6 timeout')
         return httpx.Response(200, json={'candidates': [{
             'finishReason': 'STOP', 'content': {'parts': [{'text': '{"summary":"ok"}'}]},
         }]})
 
-    def transport(*, local_address):
+    def transport(*, local_address, retries):
+        assert retries == 0
         addresses.append(local_address)
         return httpx.MockTransport(send)
 
-    monkeypatch.setattr(httpx, 'HTTPTransport', transport)
+    monkeypatch.setattr(httpx, 'AsyncHTTPTransport', transport)
     provider = provider_from_environment({'GEMINI_API_KEY': 'local-test-key', 'GEMINI_IPV6': '1'})
     for _ in range(2):
         assert provider.generate('summary', '', [{'title': 'Test', 'context': 'Example'}]) == {'summary': 'ok'}
-    assert addresses == ['::', '::']
+    assert addresses == ['::'] * (4 if retry else 2)
 
 
 @pytest.mark.parametrize('status,detail', [
+    (400, 'AI_PROVIDER_ERROR'), (401, 'AI_CONFIGURATION'),
     (429, 'AI_QUOTA'), (403, 'AI_CONFIGURATION'), (500, 'AI_PROVIDER_ERROR'), (503, 'AI_BUSY'),
 ])
 def test_provider_errors_are_sanitized(status, detail):
-    provider = GeminiProvider('secret-test-only', transport=httpx.MockTransport(
-        lambda _: httpx.Response(status, text='private provider diagnostics and secret-test-only')))
+    calls = []
+
+    def send(request):
+        calls.append(request)
+        return httpx.Response(status, text='private provider diagnostics and secret-test-only')
+
+    provider = GeminiProvider('secret-test-only', transport=httpx.MockTransport(send))
     with pytest.raises(HTTPException) as error:
         provider.generate('summary', '', [{'title':'x', 'context':'y'}])
     assert error.value.detail == detail
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize('reason,expected', [
@@ -351,6 +366,127 @@ def test_search_matches_title_with_empty_plain_body():
     note = {'id': 'title-only', 'title': 'Orion', 'content': ''}
     assert [r['id'] for r in retrieve('Orion', [note])] == ['title-only']
     assert retrieve('Neptune', [note]) == []
+
+
+@pytest.mark.parametrize('failure', [httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout])
+@pytest.mark.parametrize('succeeds', [True, False])
+def test_gemini_retries_at_most_once(failure, succeeds, caplog):
+    calls = []
+
+    def send(request):
+        calls.append(request)
+        assert request.extensions['timeout'] == {'connect': 6, 'read': 18, 'write': 6, 'pool': 6}
+        if len(calls) == 1 or not succeeds:
+            raise failure('secret-test-only private-question private-note')
+        return httpx.Response(200, json={'candidates': [{
+            'finishReason': 'STOP', 'content': {'parts': [{'text': '{"summary":"ok"}'}]},
+        }]})
+
+    provider = GeminiProvider('secret-test-only', transport=httpx.MockTransport(send))
+    if succeeds:
+        assert provider.generate('summary', 'private-question',
+                                 [{'title': 'x', 'context': 'private-note'}]) == {'summary': 'ok'}
+    else:
+        with pytest.raises(HTTPException) as error:
+            provider.generate('summary', 'private-question', [{'title': 'x', 'context': 'private-note'}])
+        expected = (502, 'AI_PROVIDER_ERROR') if failure is httpx.ConnectError else (504, 'AI_TIMEOUT')
+        assert (error.value.status_code, error.value.detail) == expected
+    assert len(calls) == 2
+    assert f'type={failure.__name__}' in caplog.text
+    assert 'phase=' in caplog.text and 'attempt=1' in caplog.text and 'elapsed=' in caplog.text
+    for private in ('secret-test-only', 'private-question', 'private-note'):
+        assert private not in caplog.text
+
+
+@pytest.mark.parametrize('status', [200, 400])
+def test_body_timeout_after_http_status_does_not_retry(status):
+    calls = []
+
+    class BrokenBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'{'
+            raise httpx.ReadTimeout('private diagnostic')
+
+    def send(request):
+        calls.append(request)
+        return httpx.Response(status, stream=BrokenBody())
+
+    provider = GeminiProvider('key', transport=httpx.MockTransport(send))
+    with pytest.raises(HTTPException) as error:
+        provider.generate('summary', '', [])
+    assert (error.value.status_code, error.value.detail) == (504, 'AI_TIMEOUT')
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize('failure', [httpx.WriteTimeout, httpx.PoolTimeout, httpx.ReadError])
+def test_other_transport_failures_do_not_retry(failure):
+    calls = []
+
+    def send(request):
+        calls.append(request)
+        raise failure('private diagnostic')
+
+    provider = GeminiProvider('key', transport=httpx.MockTransport(send))
+    with pytest.raises(HTTPException) as error:
+        provider.generate('summary', '', [])
+    expected = (502, 'AI_PROVIDER_ERROR') if failure is httpx.ReadError else (504, 'AI_TIMEOUT')
+    assert (error.value.status_code, error.value.detail) == expected
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize('headers_received', [False, True])
+def test_wall_clock_deadline_cancels_headers_and_trickling_body(monkeypatch, headers_received):
+    import backend.ai as ai
+
+    assert ai.GEMINI_ATTEMPT_SECONDS * 2 == 44 < 55
+    monkeypatch.setattr(ai, 'GEMINI_ATTEMPT_SECONDS', .05)
+    calls = []
+    closed = []
+
+    class TrickleBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            while True:
+                await anyio.sleep(.005)
+                yield b' '
+
+        async def aclose(self):
+            closed.append(True)
+
+    async def send(request):
+        calls.append(request)
+        if not headers_received:
+            await anyio.sleep_forever()
+        return httpx.Response(200, stream=TrickleBody())
+
+    provider = GeminiProvider('key', transport=httpx.MockTransport(send))
+    started = time.monotonic()
+    with pytest.raises(HTTPException) as error:
+        provider.generate('summary', '', [])
+    assert (error.value.status_code, error.value.detail) == (504, 'AI_TIMEOUT')
+    assert len(calls) == (1 if headers_received else 2)
+    assert bool(closed) == headers_received
+    assert time.monotonic() - started < 2
+
+
+def test_retry_counts_user_budget_once(env):
+    client, app, (owner, _, _) = env
+    calls = []
+
+    def send(request):
+        calls.append(request)
+        if len(calls) % 2:
+            raise httpx.ConnectTimeout('test timeout')
+        return httpx.Response(200, json={'candidates': [{
+            'finishReason': 'STOP', 'content': {'parts': [{'text': '{"summary":"ok"}'}]},
+        }]})
+
+    app.state.ai_provider = GeminiProvider('key', transport=httpx.MockTransport(send))
+    key = note(client, owner)
+    for _ in range(6):
+        assert client.post(f'/notes/{key}/ai/summary', headers=headers(owner)).status_code == 200
+    response = client.post(f'/notes/{key}/ai/summary', headers=headers(owner))
+    assert (response.status_code, response.json()['detail']) == (429, 'AI_QUOTA')
+    assert len(calls) == 12
 
 
 def test_library_text_limit_rejects_before_provider_call(env):

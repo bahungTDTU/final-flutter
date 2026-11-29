@@ -9,6 +9,7 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
+import anyio
 import httpx
 from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,6 +17,8 @@ from backend.note_document import plain_content
 
 MAX_CONTEXT = 24000
 MAX_OUTPUT = 8000
+GEMINI_ATTEMPT_SECONDS = 22
+GEMINI_TIMEOUT = httpx.Timeout(connect=6, read=18, write=6, pool=6)
 DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite'
 NO_INFORMATION = 'Chưa có đủ thông tin trong các ghi chú được phép truy cập để trả lời câu hỏi này.'
 logger = logging.getLogger(__name__)
@@ -74,41 +77,10 @@ class GeminiProvider:
             'generationConfig': {'temperature': 0.2, 'maxOutputTokens': 2048,
                                  'responseMimeType': 'application/json', 'responseSchema': schema},
         }
-        # Key in header, never URL. No SDK telemetry, tools, uploads, automatic retries or paid fallback.
+        # Routes call this synchronous facade in a worker thread. Async I/O lets
+        # the deadline cancel a slow trickle of headers/body, not just idle reads.
         try:
-            transport = self.transport
-            if self._use_ipv6 and transport is None:
-                transport = httpx.HTTPTransport(local_address='::')
-            with httpx.Client(timeout=45, transport=transport, follow_redirects=False) as client:
-                with client.stream('POST',
-                    f'https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent',
-                    headers={'x-goog-api-key': self._key}, json=payload) as response:
-                    if response.status_code == 429:
-                        raise HTTPException(429, 'AI_QUOTA')
-                    if response.status_code in (401, 403):
-                        raise HTTPException(503, 'AI_CONFIGURATION')
-                    if response.status_code == 503:
-                        logger.warning('Gemini temporarily unavailable (HTTP 503).')
-                        raise HTTPException(503, 'AI_BUSY')
-                    if response.status_code >= 400 and response.status_code != 400:
-                        logger.warning('Gemini returned HTTP %s.', response.status_code)
-                        raise HTTPException(502, 'AI_PROVIDER_ERROR')
-                    data = bytearray()
-                    for chunk in response.iter_bytes():
-                        data.extend(chunk)
-                        if len(data) > 65536:
-                            raise HTTPException(502, 'AI_INVALID_OUTPUT')
-                    if response.status_code == 400:
-                        try:
-                            details = json.loads(data)['error']['details']
-                            invalid_key = any(detail.get('reason') == 'API_KEY_INVALID' for detail in details
-                                              if isinstance(detail, dict))
-                        except (ValueError, TypeError, KeyError):
-                            invalid_key = False
-                        if invalid_key:
-                            raise HTTPException(503, 'AI_CONFIGURATION')
-                        logger.warning('Gemini rejected the request with HTTP 400.')
-                        raise HTTPException(502, 'AI_PROVIDER_ERROR')
+            data = anyio.run(self._request, payload)
             envelope = json.loads(data)
             candidate = envelope['candidates'][0]
             if candidate.get('finishReason') != 'STOP':
@@ -117,13 +89,80 @@ class GeminiProvider:
             if len(output) > MAX_OUTPUT:
                 raise HTTPException(502, 'AI_INVALID_OUTPUT')
             return json.loads(output)
-        except httpx.TimeoutException:
-            raise HTTPException(504, 'AI_TIMEOUT') from None
-        except httpx.HTTPError as error:
-            logger.warning('Gemini transport failed (%s).', type(error).__name__)
-            raise HTTPException(502, 'AI_PROVIDER_ERROR') from None
         except (ValueError, KeyError, IndexError, TypeError):
             raise HTTPException(502, 'AI_INVALID_OUTPUT') from None
+
+    async def _request(self, payload):
+        started = time.monotonic()
+        for attempt in (1, 2):
+            state = {'status_received': False, 'phase': 'headers'}
+            try:
+                # Each attempt has a cancellable wall-clock deadline including
+                # connect/write/headers/body. Two attempts <=44s, leaving 11s
+                # of the client's 55s for route work and network overhead.
+                with anyio.fail_after(GEMINI_ATTEMPT_SECONDS):
+                    transport = self.transport
+                    if self._use_ipv6 and transport is None:
+                        transport = httpx.AsyncHTTPTransport(local_address='::', retries=0)
+                    async with httpx.AsyncClient(timeout=GEMINI_TIMEOUT, transport=transport,
+                                                follow_redirects=False) as client:
+                        return await self._read_response(client, payload, attempt, started, state)
+            except (httpx.HTTPError, TimeoutError) as error:
+                # _read_response records whether headers arrived even when body
+                # reading fails; never repeat a request with a known HTTP status.
+                status_received = state['status_received']
+                phase = state['phase']
+                if isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout)):
+                    phase = 'connect'
+                elif isinstance(error, httpx.WriteTimeout):
+                    phase = 'write'
+                elif isinstance(error, httpx.PoolTimeout):
+                    phase = 'pool'
+                if isinstance(error, TimeoutError):
+                    phase += '_deadline'
+                logger.warning('Gemini failure type=%s phase=%s attempt=%s elapsed=%.3fs',
+                               type(error).__name__, phase, attempt, time.monotonic() - started)
+                retryable = isinstance(error, (httpx.ConnectError, httpx.ConnectTimeout,
+                                               httpx.ReadTimeout, TimeoutError))
+                if attempt == 1 and retryable and not status_received:
+                    continue
+                if isinstance(error, (httpx.TimeoutException, TimeoutError)):
+                    raise HTTPException(504, 'AI_TIMEOUT') from None
+                raise HTTPException(502, 'AI_PROVIDER_ERROR') from None
+
+    async def _read_response(self, client, payload, attempt, started, state):
+        async with client.stream('POST',
+            f'https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent',
+            headers={'x-goog-api-key': self._key}, json=payload) as response:
+            state['status_received'] = True
+            state['phase'] = 'body'
+            if response.status_code >= 400:
+                logger.warning('Gemini failure type=HTTPStatus phase=headers attempt=%s elapsed=%.3fs status=%s',
+                               attempt, time.monotonic() - started, response.status_code)
+            if response.status_code == 429:
+                raise HTTPException(429, 'AI_QUOTA')
+            if response.status_code in (401, 403):
+                raise HTTPException(503, 'AI_CONFIGURATION')
+            if response.status_code == 503:
+                raise HTTPException(503, 'AI_BUSY')
+            if response.status_code >= 400 and response.status_code != 400:
+                raise HTTPException(502, 'AI_PROVIDER_ERROR')
+            data = bytearray()
+            async for chunk in response.aiter_bytes():
+                data.extend(chunk)
+                if len(data) > 65536:
+                    raise HTTPException(502, 'AI_INVALID_OUTPUT')
+            if response.status_code == 400:
+                try:
+                    details = json.loads(data)['error']['details']
+                    invalid_key = any(detail.get('reason') == 'API_KEY_INVALID' for detail in details
+                                      if isinstance(detail, dict))
+                except (ValueError, TypeError, KeyError):
+                    invalid_key = False
+                if invalid_key:
+                    raise HTTPException(503, 'AI_CONFIGURATION')
+                raise HTTPException(502, 'AI_PROVIDER_ERROR')
+        return data
 
 
 def provider_from_environment(env):
