@@ -519,7 +519,9 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
               ),
           ],
         ),
-        body: note == null
+        body: reader.obscured
+            ? const Center(child: CircularProgressIndicator())
+            : note == null
             ? ReadingCanvas(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

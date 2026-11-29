@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -22,6 +23,17 @@ class QuietController extends AppController {
   QuietController(super.api, super.local);
   @override
   Future<void> synchronize() async {} // Only isolates the route unit under test.
+}
+
+class PendingImagePicker extends FileSelectorPlatform {
+  final selection = Completer<List<XFile>>();
+
+  @override
+  Future<List<XFile>> openFiles({
+    List<XTypeGroup>? acceptedTypeGroups,
+    String? initialDirectory,
+    String? confirmButtonText,
+  }) => selection.future;
 }
 
 class Keys implements RecoveryKeyStore {
@@ -98,6 +110,129 @@ Future<void> idle(ProtectedReader r) async {
 }
 
 void main() {
+  for (final expired in [false, true]) {
+    testWidgets(
+      'Shared editor returns from image picker before resume (expired: $expired)',
+      (tester) async {
+        final picker = PendingImagePicker(),
+            previous = FileSelectorPlatform.instance;
+        FileSelectorPlatform.instance = picker;
+        addTearDown(() => FileSelectorPlatform.instance = previous);
+        final note = serverNote(role: 'editor');
+        final image = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgaGgAAAGEAQFWjyAjAAAAAElFTkSuQmCC',
+        );
+        var unlocks = 0, rechecks = 0, uploads = 0;
+        final c = controller(MemoryStore(), (request) async {
+          if (request.url.path.endsWith('/unlock')) {
+            unlocks++;
+            expect(jsonDecode(request.body)['include_note'], true);
+            return response({'expires_in': 300, 'note': note});
+          }
+          if (request.url.path == '/notes/n') {
+            rechecks++;
+            return expired
+                ? response({'detail': 'Unlock required'}, 423)
+                : response(note);
+          }
+          if (request.url.path.endsWith('/attachments')) return response([]);
+          if (request.url.path.contains('/attachments/')) {
+            expect(request.method, 'POST');
+            expect(request.url.queryParameters['name'], 'photo.png');
+            expect(request.bodyBytes, image);
+            uploads++;
+          }
+          return response({'ok': true});
+        })..notes = [Note.fromListingJson(note)];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ProtectedNoteScreen(
+              controller: c,
+              id: 'n',
+              vault: ProtectedNoteVault('A', 'n', workFactor: 50),
+            ),
+          ),
+        );
+        Future<void> unlock() async {
+          await tester.enterText(
+            find.byKey(const Key('unlock-note-password')),
+            password,
+          );
+          await tester.tap(find.byKey(const Key('unlock-note')));
+          await tester.pumpAndSettle();
+        }
+
+        await unlock();
+        expect(rechecks, 0);
+        await tester.ensureVisible(find.text('Quản lý đính kèm'));
+        await tester.tap(find.text('Quản lý đính kèm'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('attachment-pick')));
+        await tester.pump();
+        c.setForeground(false);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        picker.selection.complete([
+          XFile.fromData(image, name: 'photo.png', path: 'photo.png'),
+        ]);
+        await tester.pump();
+        expect(find.textContaining('photo.png'), findsNothing);
+        expect(rechecks, 0);
+        c.setForeground(true);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(rechecks, 1);
+        expect(unlocks, 1);
+        if (expired) {
+          expect(find.byKey(const Key('attachment-upload')), findsNothing);
+          await unlock();
+          expect(unlocks, 2);
+          expect(find.text('Quản lý đính kèm'), findsOneWidget);
+          expect(uploads, 0);
+        } else {
+          expect(find.text('Chờ tải: photo.png'), findsOneWidget);
+          await tester.ensureVisible(
+            find.byKey(const Key('attachment-upload')),
+          );
+          await tester.tap(find.byKey(const Key('attachment-upload')));
+          await tester.pumpAndSettle();
+          expect(uploads, 1);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        c.dispose();
+      },
+    );
+  }
+
+  test(
+    'Reopening an unchanged shared note keeps its encrypted snapshot',
+    () async {
+      final store = MemoryStore();
+      final note = serverNote(role: 'viewer');
+      final c = controller(
+        store,
+        (request) async => response(
+          request.url.path.endsWith('/unlock')
+              ? {'expires_in': 300, 'note': note}
+              : {'ok': true},
+        ),
+      )..notes = [Note.fromListingJson(note)];
+      final r = reader(c);
+      await r.unlock(password);
+      final first = await c.readProtectedEnvelope('n', 'A');
+      expect(first, isNotNull);
+      await r.relock();
+      await r.unlock(password);
+      expect(r.note?.content, note['content']);
+      expect(await c.readProtectedEnvelope('n', 'A'), first);
+      r.dispose();
+      c.dispose();
+    },
+  );
   testWidgets(
     'Protected editor autosaves; revoked delete confirmation removes name and disables action',
     (tester) async {

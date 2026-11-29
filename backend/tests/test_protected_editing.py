@@ -32,7 +32,19 @@ def test_protected_mutations_require_both_grant_and_current_role(env, role, edit
     if role in ('owner','editor'):
         client.post(f'/notes/{key}/lock',headers=headers(actor))
         assert client.post('/sync',headers=headers(actor),json=operation(key,2,content='Before unlock')).status_code==423
-    if role!='stranger': unlock(client,actor,key)
+    unlock_url = f'/notes/{key}/unlock'
+    unlock_body = {'password': 'protected-password-123', 'include_note': True}
+    denied = client.post(unlock_url, headers=headers(actor), json={**unlock_body, 'password': 'wrong'})
+    assert denied.status_code == (404 if role == 'stranger' else 403)
+    assert 'note' not in denied.json()
+    granted = client.post(unlock_url, headers=headers(actor), json=unlock_body)
+    if role == 'stranger':
+        assert granted.status_code == 404 and 'note' not in granted.json()
+    else:
+        assert granted.status_code == 200
+        assert granted.headers['cache-control'] == 'private, no-store'
+        assert granted.json()['note'] == client.get(f'/notes/{key}', headers=headers(actor)).json()
+        assert granted.json()['note']['role'] == role
     before=client.get('/notes',headers=headers(owner)).json()[0]
     assert set(before)=={'id','locked','revision','role','pinned_at','shared'}
     assert before['shared'] is True and before['pinned_at'] is None

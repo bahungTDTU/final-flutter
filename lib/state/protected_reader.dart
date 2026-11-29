@@ -43,6 +43,7 @@ class ProtectedReader extends ChangeNotifier {
   Future<void> _lastWrite = Future.value();
   Map<String, dynamic>? _deleteOperation;
   bool picking = false, obscured = false;
+  Completer<void>? _pickerResume;
   bool get active =>
       !_disposed &&
       account != null &&
@@ -117,7 +118,7 @@ class ProtectedReader extends ChangeNotifier {
         obscureForPicker();
         return;
       }
-      hide('Phiên đọc đã đóng. Mở khóa lại để tiếp tục.');
+      unawaited(relock('Phiên đọc đã đóng. Mở khóa lại để tiếp tục.'));
       return;
     }
     final source = controller.notes.where((n) => n.id == id).firstOrNull;
@@ -138,6 +139,7 @@ class ProtectedReader extends ChangeNotifier {
       );
       return;
     }
+    _finishPickerWait();
     if (source != null &&
         note != null &&
         source.revision > note!.revision &&
@@ -151,20 +153,31 @@ class ProtectedReader extends ChangeNotifier {
   }
 
   void obscureForPicker() {
+    if (!picking || note == null || obscured) return;
     obscured = true;
     if (!_disposed) notifyListeners();
   }
 
   Future<void> setPicking(bool value) async {
-    picking = value;
-    if (value ||
-        !obscured ||
-        !active ||
-        !controller.foreground ||
-        note == null) {
+    if (value) {
+      picking = serverGate && canEdit;
       return;
     }
+    if (!picking) return;
     final epoch = _epoch;
+    // Some pickers deliver their result before Flutter delivers resumed.
+    // Keep the picker lease obscured until both events have arrived.
+    if (!controller.foreground && obscured) {
+      _pickerResume = Completer<void>();
+      await _pickerResume!.future;
+    }
+    if (!active || epoch != _epoch) return;
+    picking = false;
+    if (!obscured) return;
+    if (!controller.foreground) {
+      await relock();
+      return;
+    }
     try {
       final response = await controller.api.call(
         'GET',
@@ -180,17 +193,27 @@ class ProtectedReader extends ChangeNotifier {
         hide('Quyền đã đổi trong khi chọn tệp.');
         return;
       }
+      final changed =
+          jsonEncode(_noteJson(note!)) != jsonEncode(_noteJson(current));
+      if (current.revision > note!.revision && dirty) conflicted = true;
       note = current;
       obscured = false;
-      await persist();
+      if (changed) await persist();
       if (!_disposed) notifyListeners();
     } catch (e) {
       if (active && epoch == _epoch) hide(message(e));
     }
   }
 
+  void _finishPickerWait() {
+    _pickerResume?.complete();
+    _pickerResume = null;
+  }
+
   void hide([String? message]) {
     _epoch++;
+    _finishPickerWait();
+    picking = false;
     note = null;
     draft = null;
     operation = null;
@@ -280,6 +303,7 @@ class ProtectedReader extends ChangeNotifier {
       }
       final grant = await controller.noteGrantCall(id, 'unlock', sessionToken, {
         'password': password,
+        'include_note': true,
       });
       if (!active || epoch != _epoch) return;
       final remaining =
@@ -293,11 +317,10 @@ class ProtectedReader extends ChangeNotifier {
         remaining,
         () => unawaited(relock('Phiên mở khóa đã hết hạn.')),
       );
-      final result = await controller.api.call(
-        'GET',
-        '/notes/$id',
-        token: sessionToken,
-      );
+      // Older servers return only the grant.
+      final result =
+          grant['note'] ??
+          await controller.api.call('GET', '/notes/$id', token: sessionToken);
       if (!active || epoch != _epoch) return;
       final current = Note.fromJson(Map<String, dynamic>.from(result as Map));
       final envelope = await controller.readProtectedEnvelope(id, account!);
@@ -352,9 +375,19 @@ class ProtectedReader extends ChangeNotifier {
           : current.revision;
       conflicted =
           dirty && current.revision != baseRevision && operation == null;
-      await persist();
+      // A clean, identical password-authenticated snapshot is already durable.
+      if (dirty ||
+          envelope?['recovery_only'] == true ||
+          lease?.data['base_revision'] != baseRevision ||
+          jsonEncode(lease?.data['note']) != jsonEncode(_noteJson(current))) {
+        await persist();
+      } else {
+        localWriteFailed = false;
+      }
       if (!active || epoch != _epoch) return;
       busy = false;
+      accountChanged(); // Access may have changed while opening the vault.
+      if (epoch != _epoch) return;
       _poll = Timer.periodic(
         const Duration(seconds: 15),
         (_) => unawaited(refresh()),

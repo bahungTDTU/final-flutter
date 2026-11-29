@@ -2,6 +2,11 @@
 
 > Các đường dẫn `evidence/...` nhắc trong tài liệu này nằm trong lịch sử Git trước commit dọn repo.
 
+Ngày 29/11/2026, mục 15, 24 và 25 được kiểm tra trên nhánh sửa lỗi, từ master `1baef1d`.
+Chrome chạy bản Web release với FastAPI/SQLite cục bộ. Tài khoản editor mở khóa ghi chú được chia sẻ, chọn PNG bằng trình chọn tệp rồi tải lên. Kiểm tra HTTP xác nhận đúng kích thước và màu ảnh, quyền đọc của owner/editor/viewer, mã 403 khi viewer xóa và mã 404 với tài khoản ngoài nhóm chia sẻ.
+APK debug trên AVD Android 16 (API 36) đã tải lên và đọc lại PNG do editor chọn trong DocumentsUI. Ở lần chọn thứ hai, chủ ghi chú cấp lại quyền editor để thu hồi phiên mở khóa trong khi DocumentsUI còn mở. Quay lại ứng dụng, nhập mật khẩu đúng đã mở lại ghi chú và danh sách ảnh.
+Hai ca trong `test/protected_editing_test.dart` mô phỏng ảnh trả về trước khi ứng dụng hoạt động trở lại, với phiên còn hạn và khi máy chủ yêu cầu nhập lại mật khẩu. Ca mở lại bản chưa đổi kiểm tra cả việc giữ nguyên bản mã. Lệnh `flutter test --no-pub` đạt 391 bài, `python -m pytest backend/tests -q` đạt 181 bài.
+
 Mục 2, ngày 27/11/2026: lời nhắc và nút xác minh trong thư viện vẫn hiện sau khi quay lại từ form OTP; xác minh thành công gỡ lời nhắc. Đã kiểm tra trên AVD Android 16 API 36 với hộp thư SMTP thử nghiệm. Lệnh và phạm vi.
 
 Ngày 26/11/2026, mục 13, 14, 17 và 31 có thêm kiểm tra trên Chrome và Android 16 (AVD API 36) cho thao tác ghim khi còn bản nháp và xác nhận xóa sau khi phiên khác sửa ghi chú. Android đã khôi phục bản nháp sau khi buộc dừng ứng dụng. Kết quả theo môi trường.
