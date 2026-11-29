@@ -23,7 +23,7 @@ def main():
     session = call('/auth/login', 'POST', {
         'email': 'web-vault-20261001@example.com', 'password': 'local-vault-password-123'})
     token = session['token']
-    original = json.loads((ROOT / 'evidence/2026-10-01-encrypted-recovery/web-lock.json').read_text())['original_id']
+    original = json.loads((ROOT / 'output/2026-10-01-encrypted-recovery/web-lock.json').read_text())['original_id']
     notes = call('/notes', token=token)
     assert len(notes) == 2
     copy = next(n for n in notes if n['id'] != original)
@@ -52,7 +52,8 @@ def main():
     assert content['content'] == 'Unfinished browser edit preserved after remote lock'
     result['exact_content_preserved'] = True
     call('/auth/logout', 'POST', token=token)
-    (ROOT / f'evidence/2026-10-01-note-protection/web-{mode}.json').write_text(
+    (ROOT / 'output/2026-10-01-note-protection').mkdir(parents=True, exist_ok=True)
+    (ROOT / f'output/2026-10-01-note-protection/web-{mode}.json').write_text(
         json.dumps(result, indent=2), encoding='utf-8')
     print(json.dumps(result))
 

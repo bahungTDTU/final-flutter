@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EVIDENCE = ROOT / 'evidence' / '2026-10-01-encrypted-recovery'
+EVIDENCE = ROOT / 'output' / '2026-10-01-encrypted-recovery'
 
 
 def call(path, method='GET', body=None, token=None):
@@ -51,6 +51,7 @@ def main():
         assert error.code == 423
         result['source_read_status'] = 423
     result['time_utc'] = datetime.now(timezone.utc).isoformat()
+    EVIDENCE.mkdir(parents=True, exist_ok=True)
     (EVIDENCE / f'web-{mode}.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
     print(json.dumps(result))
 

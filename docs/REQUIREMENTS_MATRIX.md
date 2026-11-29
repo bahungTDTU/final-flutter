@@ -1,23 +1,25 @@
 # Ma trận yêu cầu 32 tiêu chí
 
-Mục 2, ngày 27/11/2026: lời nhắc và nút xác minh trong thư viện vẫn hiện sau khi quay lại từ form OTP; xác minh thành công gỡ lời nhắc. Đã kiểm tra trên AVD Android 16 API 36 với hộp thư SMTP thử nghiệm. [Lệnh và phạm vi](../STATUS.md#nhắc-xác-minh-email-trong-thư-viện).
+> Các đường dẫn `evidence/...` nhắc trong tài liệu này nằm trong lịch sử Git trước commit dọn repo.
 
-Ngày 26/11/2026, mục 13, 14, 17 và 31 có thêm kiểm tra trên Chrome và Android 16 (AVD API 36) cho thao tác ghim khi còn bản nháp và xác nhận xóa sau khi phiên khác sửa ghi chú. Android đã khôi phục bản nháp sau khi buộc dừng ứng dụng. [Kết quả theo môi trường](../STATUS.md#thao-tác-thư-viện-khi-còn-bản-nháp).
+Mục 2, ngày 27/11/2026: lời nhắc và nút xác minh trong thư viện vẫn hiện sau khi quay lại từ form OTP; xác minh thành công gỡ lời nhắc. Đã kiểm tra trên AVD Android 16 API 36 với hộp thư SMTP thử nghiệm. Lệnh và phạm vi.
 
-Mục 29 có thêm kiểm tra luồng thư viện/editor trên Chrome và Android API 36 ngày 21/11. [Phạm vi và ảnh giao diện](UI_UX_QA.md).
+Ngày 26/11/2026, mục 13, 14, 17 và 31 có thêm kiểm tra trên Chrome và Android 16 (AVD API 36) cho thao tác ghim khi còn bản nháp và xác nhận xóa sau khi phiên khác sửa ghi chú. Android đã khôi phục bản nháp sau khi buộc dừng ứng dụng. Kết quả theo môi trường.
+
+Mục 29 có thêm kiểm tra luồng thư viện/editor trên Chrome và Android API 36 ngày 21/11. Phạm vi và ảnh giao diện.
 
 ID 2/4 dùng OTP email 6 chữ số cho mã mới. Web/Android nhập cùng địa chỉ
 email, mã hết hạn sau 30 phút, tối đa 5 lần thử sai và không tái sử dụng.
 [Chi tiết luồng SMTP](EMAIL_DELIVERY.md).
 Ngày 19/11 Gmail chấp nhận cả hai thư OTP, người dùng xác nhận thư xác minh
 đã đến và ca reset PASS ở API. Nghiệm thu trên hai bản phát hành vẫn còn mở.
-[Bằng chứng](../evidence/2026-11-18-email-otp/INDEX.md).
+Bằng chứng.
 
 ## Nghiệm thu runtime local 18/11/2026
 
 Đối chiếu bổ sung ID 1/3, 11/12/14/31, 15/16, 23–26, 29/30 và 32 bằng Chrome,
 APK debug Android API 36 và HTTP thật. Xem kết quả theo từng môi trường tại
-[biên bản 18/11](RUNTIME_ACCEPTANCE_2026-11-18.md). ID 2/4, 27/28 và phát hành
+biên bản 18/11. ID 2/4, 27/28 và phát hành
 ID 32 vẫn cần dịch vụ và artifact thật.
 
 ## Đồng bộ và kiểm tra local — 15/11/2026
@@ -27,7 +29,7 @@ Source GitHub `9d00fcf` (PR #17), branch local `codex/local-readiness-update`.
 PASS format138, analyze, 333Flutter và163backend; backend chạy Python3.13.7,
 chưa thay baseline3.12. SDK riêng Flutter3.47.9/Dart3.13.7; có workaround đường dẫn Windows.
 Provider thật, native release/HTTPS và bộ nộp vẫn mở. Không đổi mã app hoặc tự đánh dấu đủ32ID.
-[Báo cáo, lệnh và giới hạn](LOCAL_READINESS_2026-11-15.md). Các mục phía dưới là snapshots lịch sử.
+Báo cáo, lệnh và giới hạn. Các mục phía dưới là snapshots lịch sử.
 
 ## Sửa validation và chuẩn bị bàn giao — 05/11/2026
 
@@ -36,8 +38,8 @@ codex/release-readiness-validation. Sửa parser rich text client/server lệch 
 chặn màu7chữ số và attributes null khi import; giữ fallback dữ liệu cũ.
 Bổ sung font Cupertino1.0.8 cùng lockfile, hết cảnh báo thiếu font khi build Web.
 PASS format/analyze, 333Flutter/163backend, HTTP4roles, Web41assets và APKdebug compile.
-[Báo cáo bản sửa](PROJECT_FIXES_2026-11-05.md),
-[bằng chứng](../evidence/2026-11-05-project-fixes/INDEX.md).
+Báo cáo bản sửa,
+bằng chứng.
 Provider/HTTPS/native release/UI runtime và bộ nộp vẫn chưa nghiệm thu; không tự merge/deploy.
 
 ## Nghiệm thu kỹ thuật local — 05/11/2026
@@ -48,8 +50,8 @@ Toolchain thực tế lần này Flutter 3.47.9/Dart 3.13.7; không phải bản
 của evidence lịch sử. Không sửa mã ứng dụng hoặc nâng dependency.
 Nhóm xác nhận chưa có release URLs/APK/SMTP/LLM để nghiệm thu thực tế.
 Chưa nghiệm thu runtime Web/Android mới, providers/HTTPS/bộ nộp; chưa đủ32 tiêu chí.
-[Báo cáo](ACCEPTANCE_2026-11-05.md),
-[bằng chứng](../evidence/2026-11-05-acceptance/INDEX.md).
+Báo cáo,
+bằng chứng.
 
 ## Kiểm tra và xuất bản bản sửa — 26/10/2026
 
@@ -59,7 +61,7 @@ lồng quá sâu: ghi mới trả422, fallback dữ liệu cũ giữ nội dung.
 FAIL trước sửa; PASS format/analyze/331Flutter/155backend, nhóm17tests và HTTP4roles.
 Branch codex/submission-performance-audit được người dùng ủy quyền push/PR;
 không merge/deploy. Không đổi client/schema/permission; release/submission còn mở.
-[Bằng chứng và phạm vi](../evidence/2026-10-26-project-verification/INDEX.md).
+Bằng chứng và phạm vi.
 
 ## GitHub và hiệu năng danh sách — 23/10/2026
 
@@ -69,7 +71,7 @@ public HTTPS, signed native release, SMTP/LLM thật, Rubric/video/Insights vẫ
 Sửa backend tránh quét ghi chú tài khoản khác: fixture49visible +20kunrelated,
 median11,313→0,354ms, ~905400→7200SQLite steps; không phải FPS/load production.
 PASS153backend tests, listing6tests và HTTP4roles. Backend-only,
-chưa push bản sửa mới, không đổi client/ACL/schema. [Báo cáo](SUBMISSION_PERFORMANCE_AUDIT_2026-10-23.md).
+chưa push bản sửa mới, không đổi client/ACL/schema. Báo cáo.
 
 ## Kiểm tra và dọn file tạm — 22/10/2026
 
@@ -78,7 +80,7 @@ FAIL trước sửa; PASS137format/analyze/331Flutter/152backend, HTTP4roles,
 Web40assets/APKdebug compile. Dọn1.062file và259symlink cache (~343,45MiB).
 Hai cache bị Access denied giữ lại; backup/dữ liệu/evidence lịch sử được bảo toàn.
 Browser/native runtime/providers/release mới NOT RUN; không commit/push/deploy.
-[Báo cáo](PROJECT_CHECK_2026-10-22.md), [bằng chứng](../evidence/2026-10-22-project-check/INDEX.md).
+Báo cáo, bằng chứng.
 
 ## Cách đọc trạng thái hiện hành —19/10/2026
 
@@ -86,10 +88,10 @@ Bảng32 mục phía dưới là snapshot chi tiết lịch sử; cột Native c
 NOT RUN” không phủ nhận integration12/10. N01–N05 đã có injected input/socket/Sembast,
 SSE/frozen409/protected editing/session migration; IME thật, OS force-stop/relaunch,
 TTL/background/picker và một số UI variants vẫn chưa đóng. Bằng chứng mới không tự
-đóng cả tiêu chí: xem [CURRENT_SOURCE_ACCEPTANCE](CURRENT_SOURCE_ACCEPTANCE.md),
-[REMAINING_GATES](REMAINING_GATES.md) và INDEX theo source/target.
+đóng cả tiêu chí: xem CURRENT_SOURCE_ACCEPTANCE,
+REMAINING_GATES và INDEX theo source/target.
 R01 guard/signing đã triển khai; signed artifact/public HTTPS/provider vẫn chưa nghiệm thu.
-Kế hoạch thực thi hiện hành: [C0–C5](COMPLETION_PLAN_2026-10-19.md).
+Kế hoạch thực thi hiện hành: C0–C5.
 
 ## Tiếp tục từ GitHub —19/10/2026
 
@@ -100,7 +102,7 @@ mail job trong snapshot trước khi chấp nhận. Manifest sai kiểu được
 Giữ thuật toán mã email, ACL/editor/outbox và source UI hiện tại.
 PASS148 backend tests,16 tests backup/emailqueue và7 backup/CLI tests; Python compile
 và git diff whitespace checks PASS. Không rerun UI/native vì không sửa client.
-[Evidence và phạm vi](../evidence/2026-10-19-backup-hardening/INDEX.md).
+Evidence và phạm vi.
 SMTP/Gemini thật, Docker engine/HTTPS/signing/native thủ công và bộ nộp vẫn là gate riêng.
 
 ## Sửa validation và đồng bộ —18/10/2026 buổi tối
@@ -110,8 +112,8 @@ validate trước outbox, giữ draft; copy conflict vừa200codepoints; chặn 
 Giữ immutable operations/frozen revision/vault. PASS direct Dart format/analyze,
 10case Dart↔Pydantic và synchronous handlers+SQLite4roles. Thêm8regressions nhưng
 Flutter runtime bị SDK cache lock; full suite/HTTP/Web/native/build/CI NOT RUN.
-[Bản sửa](VALIDATION_SYNC_FIXES_2026-10-18.md),
-[evidence](../evidence/2026-10-18-validation-fixes/INDEX.md). Chưa commit/push/deploy.
+Bản sửa,
+evidence. Chưa commit/push/deploy.
 Các mục audit và PASS phía dưới là snapshots trước sửa, không phải nghiệm thu mới.
 
 ## Audit toàn dự án —18/10/2026
@@ -121,8 +123,8 @@ Unicode title lệch giới hạn, copy conflict vượt200ký tự và chọn31
 PASS direct Dart format129files0changes/analyze,22backend preflight tests và
 synchronous handlers+SQLite4roles; không phải HTTP. Full Flutter/backend suite bị
 môi trường chặn SDK lock/socket; browser/native/build/provider/CI mới NOT RUN.
-308Flutter/147backendPASS16/10 là lịch sử. Xem [báo cáo](PROJECT_AUDIT_2026-10-18.md)
-và [evidence](../evidence/2026-10-18-project-audit/INDEX.md). Không commit/push/deploy.
+308Flutter/147backendPASS16/10 là lịch sử. Xem báo cáo
+và evidence. Không commit/push/deploy.
 
 ## Sáu tổ hợp màu giao diện —16/10/2026
 
@@ -134,7 +136,7 @@ Giữ draft/selection/ID/frozen revision, query/filter/scroll, rich text và pri
 PASS format/analyze/308Flutter/147backend; Web thật PC/tablet/phone/landscape, API4roles,
 palette ACK/replay/account/reload và note-array unchanged; Web/APKdebug compile PASS.
 Native runtime/FPS/provider/CI/release NOT RUN. Không commit/push/merge/deploy lượt này.
-[Thiết kế và hướng dẫn](COLOR_PALETTES.md), [bằng chứng](../evidence/2026-10-16-color-palettes/INDEX.md).
+Thiết kế và hướng dẫn, bằng chứng.
 Các mục dưới giữ phạm vi snapshot trước.
 
 ## Song ngữ Việt–Anh —15–16/10/2026
@@ -147,7 +149,7 @@ Sửa hồi quy initState của draft và dropdown chữ lớn; dịch cả hư�
 PASS format/analyze/302Flutter,145backend; Web thật hai locale/hai theme/PC-phone-landscape,
 đổi khi gõ→server ACK/reload giữ locale; API4roles và locale replay/account isolation.
 Web release local và APK debug compile PASS; Android runtime/FPS/provider/CI/release chưa chạy.
-[Tính năng và phạm vi](BILINGUAL_UI.md), [bằng chứng](../evidence/2026-10-15-bilingual/INDEX.md).
+Tính năng và phạm vi, bằng chứng.
 Chưa commit/push; base4a196ef, branch `codex/dashboard-motion-performance`. Các mục dưới là snapshots cũ.
 
 ## Đối chiếu đề và sửa quản lý nhãn —14–15/10/2026
@@ -160,8 +162,8 @@ footer riêng và conflict action xuống dòng;320px/chữ200% hai theme/keyboa
 Dialog gắn account/token, xóa input khi session đổi; rename/delete không hỏng note.
 PASS121files0changes/analyze/295Flutter143backend; actual Web1000labels/rename→server ACK,
 Web/APKdebug compile. FPS/native runtime/providers/CI/release NOT RUN lượt này.
-[Báo cáo32ID và đề xuất](RUBRIC_AND_UX_AUDIT_2026-10-14.md),
-[evidence](../evidence/2026-10-14-rubric-ux-audit/INDEX.md).
+Báo cáo32ID và đề xuất,
+evidence.
 Chưa commit/push. Các mục trước dưới đây giữ phạm vi historical, không thay gate mới.
 
 
@@ -169,7 +171,7 @@ Cập nhật thanh điều hướng PC14/10: icons/chữ đậm/selected fill/ti
 giữ query/filter/destination qua resize. PASS119files0changes/analyze/290Flutter/143backend,
 actual Web hai theme/PC-phone-rail/ba mục/keyboard, API4roles/Web/APK debug compile.
 Polish ngoài rubric; chưa commit/push/CI mới/native runtime/provider/release acceptance.
-[Báo cáo](UI_DESK_NAVIGATION.md), [evidence](../evidence/2026-10-14-desk-navigation/INDEX.md).
+Báo cáo, evidence.
 Các đoạn dưới giữ snapshots trước lượt sửa thanh điều hướng này.
 
 Cập nhật14/10: dashboard sửa hover loop/clear debounce và giảm rebuild khi chỉ đổi sync.
@@ -177,25 +179,25 @@ PASS118files0changes/analyze/287Flutter/143backend; Web thực500notes PC/phone/
 query/menu/realtime update/relock visual+semantics, API4roles/Web/APK debug compile. Probe500
 richnotes giảm extra preview projections120→0/20pulses; không thay thế FPS/native/profile.
 Đây là polish ngoài rubric, chưa commit/push/CI mới/release/provider acceptance.
-[Báo cáo](DASHBOARD_MOTION_AND_PERFORMANCE.md),
-[evidence](../evidence/2026-10-14-dashboard-polish/INDEX.md). Các đoạn dưới là snapshots.
+Báo cáo,
+evidence. Các đoạn dưới là snapshots.
 
 Tiếp tục publication14/10 trên PR9/codex/bug-audit-fixes, tích hợp master `eaf39b4`.
 Local279Flutter/143backend/format/analyze đã PASS13/10 trên cùng source chức năng;
 không tăng rubric từ hash/merge và không dùng CI head cũ thay CI mới.
-[Gate](../evidence/2026-10-14-publish-resume/INDEX.md). Source/native/provider/release
+Gate. Source/native/provider/release
 giữ phạm vi evidence riêng; trạng thái bên dưới thuộc snapshots trước publication.
 
 PR9 tích hợp master `eaf39b4` sau PR8,13/10. Local format/analyze/279Flutter/143backend
 PASS sau integration; không tăng completion rubric từ merge. Library UI/controller/data/
-core authorization không đổi khi giải quyết xung đột. [Gate](../evidence/2026-10-13-master-integration/INDEX.md),
+core authorization không đổi khi giải quyết xung đột. Gate,
 [PR9](https://github.com/bahungTDTU/final-flutter/pull/9). CI mới và approval vẫn theo ruleset;
 native/provider/public release/video giữ scope của evidence tương ứng, các mục dưới là snapshots.
 
 Publication13/10 được người dùng ủy quyền trên `codex/bug-audit-fixes`, PR vào master.
 Source code không đổi từ nghiệm thu279 Flutter/119 backend/Web/APK debug compile;
 không tự tăng mức hoàn thành rubric hoặc dùng local PASS thay CI/human approval.
-[Gate publication](../evidence/2026-10-13-ui-publication/INDEX.md). Các dòng chưa push
+Gate publication. Các dòng chưa push
 phía dưới là snapshots trước publication; native/provider/public release/video vẫn riêng.
 
 Cập nhật13/10: cải thiện UI ngoài rubric cho inspector của editor thường/bảo vệ;
@@ -203,13 +205,13 @@ không đổi ACL/auto-save/lock/share/pin requirements và không tự tăng đ
 279 Flutter/119 backend, format/analyze, WebIAB PC-phone/hai theme/owner-viewer/relock
 và edit+pin+API PASS; Web/APK debug compile PASS. Native UI/IME/FPS/real screen reader/
 provider/CI/release/video/submission NOT RUN. Branch local `codex/bug-audit-fixes`, chưa push.
-[Báo cáo](UI_INSPECTOR_REFINEMENT.md),
-[ảnh/log](../evidence/2026-10-13-inspector-ui/INDEX.md). Các đoạn dưới là snapshots lịch sử.
+Báo cáo,
+ảnh/log. Các đoạn dưới là snapshots lịch sử.
 
 Audit 12/10 trên master 46df286: sửa 7 nhóm bug, hỗ trợ tiêu chí 12/14/15/16/23/24/26;
 không thêm tiêu chí hoặc tự tăng điểm. 275 Flutter/119 backend và Chrome actual PC-phone/
 remote updates/remote lock/DOM purge PASS; Web/APK debug compile PASS.
-[Báo cáo](BUG_AUDIT_2026-10-12.md), [evidence](../evidence/2026-10-12-bug-audit/INDEX.md).
+Báo cáo, evidence.
 Source local `codex/bug-audit-fixes`, chưa commit/push; native/provider/release/video/
 submission/CI mới vẫn NOT RUN. Các snapshots publication/UI phía dưới giữ lịch sử.
 
@@ -219,8 +221,8 @@ submission/CI mới vẫn NOT RUN. Các snapshots publication/UI phía dưới g
 APK debug build PASS; .git giữ nguyên, working tree sạch. Hai WebUI khác origin/account
 PASS dirty409→bản sao UUID mới; owner revoke khi peer gõ→ẩn nội dung→phục hồi riêng,
 backend xác nhận original không bị ghi đè và bản sao cô lập quyền.
-[Evidence](../evidence/2026-10-12-clean-clone-two-ui/INDEX.md),
-[gate/đầu vào còn thiếu](REMAINING_GATES.md). Chưa có approval để merge PR8, provider/HTTPS/key
+Evidence,
+gate/đầu vào còn thiếu. Chưa có approval để merge PR8, provider/HTTPS/key
 release/Rubric/video thực; native IME/OS relaunch/picker/TTL còn riêng.
 
 
@@ -236,7 +238,7 @@ nghiệm thu OS background/TTL thật.
 Compose persistent volume/context filtering đã cấu hình; Docker engine chưa khả dụng
 sau thử khởi động Desktop, chưa nghiệm thu image/recreate. Xem
 [runbook release](RELEASE_AND_BACKUP.md),
-[evidence](../evidence/2026-10-12-release-preparation/INDEX.md).
+evidence.
 R01 code guard đã kiểm tra; signing certificate thật/HTTPS/providers/video/Rubric và
 IME/OS relaunch/picker/two-UI còn gate mở. PR#8 thiếu approval người khác trước merge.
 
@@ -250,8 +252,8 @@ Vietnamese/rich bold/undo-redo/autosave, offline edit/reload/reconnect giữ UUI
 Protected native SSE/autosave/encrypted offline DB reopen/revalidation/delete PASS.
 HTTP4roles/protection/private files/revoke/password/conflict409 PASS. Đây là bổ sung
 evidence cho11/12/14/16/23–26/30/31; không tự đánh dấu đủ điểm hoặc full hai target.
-[Evidence mới](../evidence/2026-10-12-current-source-acceptance/INDEX.md),
-[phạm vi/gate còn lại](CURRENT_SOURCE_ACCEPTANCE.md).
+Evidence mới,
+phạm vi/gate còn lại.
 IME native/OS relaunch/OS picker/TTL/background/two-UI/provider/public release/video
 còn riêng; người dùng xác nhận chưa cấu hình SMTP/Gemini, tiếp tục local.
 
@@ -261,7 +263,7 @@ Người dùng ủy quyền push bản UI trên `codex/ui-system-refresh`, PR v�
 Nhánh cập nhật với master `41eb180` (PR#6); tree baseline không đổi so với QA `f3b17a3`.
 270 Flutter/118 backend, format/analyze và Web/APK debug compile PASS; Chrome7viewport/
 hai theme, autosave/privacy/cache được nghiệm thu trong snapshot Deskbook.
-[Gate publication](../evidence/2026-10-12-ui-publication/INDEX.md),
+Gate publication,
 [nhánh GitHub](https://github.com/bahungTDTU/final-flutter/tree/codex/ui-system-refresh).
 Commit cuối/CI được tra trên PR thật; không tự merge hoặc suy human approval từ local QA.
 Các đoạn “chưa commit/push” bên dưới là snapshots trước publication.
@@ -270,7 +272,7 @@ Cập nhật bố cục hiện hành12/10: Deskbook, skill ui-ux-pro-max trong r
 library/right drawer trên PC; phone gọn; editor drawer đóng mở độc lập. Đây là cải tiến
 UX ngoài rubric, không thay yêu cầu grid/list/pin/auto-save/protection/ACL.
 270 Flutter/118 backend PASS; Chrome7viewport/hai theme, autosave/private-reader/cache.
-[UI_DESKBOOK](UI_DESKBOOK.md), [evidence](../evidence/2026-10-12-deskbook-layout/INDEX.md).
+UI_DESKBOOK, evidence.
 Không suy hoàn thành native/provider/release/video/teamwork hoặc tự chấm điểm sáng tạo.
 Source `codex/ui-system-refresh`/base `f3b17a3`, chưa commit/push; dưới đây là lịch sử.
 
@@ -278,14 +280,14 @@ Cập nhật UI hiện hành12/10: Editorial Atelier theo skill người dùng c
 library indexed/cover7:5/writing desk/auth publication và semantic theme toàn app.
 Đây là cải tiến trình bày/UX ngoài rubric; không đổi ACL/server/schema/controller,
 không tự tăng điểm sáng tạo hoặc hoàn tất native/provider/release/video/teamwork.
-[UI_ATELIER](UI_ATELIER.md), [evidence](../evidence/2026-10-12-atelier-ui/INDEX.md).
+UI_ATELIER, evidence.
 Source `codex/ui-system-refresh`/base `f3b17a3`, chưa commit/push; phần dưới là lịch sử.
 
 Nâng cấp UI12/10 theo ui-ux-pro-max nằm ngoài thay đổi nghiệp vụ rubric: theme/surface,
 hierarchy/forms/focus/responsive được thống nhất; không đổi ACL/server/schema/controller.
 262 Flutter/118 backend/analyze và Chrome5viewport/hai theme PASS; autosave/API/private
-reader/cache40static được đối chiếu. [UI_SYSTEM_REFRESH](UI_SYSTEM_REFRESH.md),
-[evidence](../evidence/2026-10-12-ui-system-refresh/INDEX.md). Source `codex/ui-system-refresh`
+reader/cache40static được đối chiếu. UI_SYSTEM_REFRESH,
+evidence. Source `codex/ui-system-refresh`
 từ `f3b17a3`, chưa commit/push; không suy hoàn thành native/provider/release/video/teamwork
 hoặc điểm sáng tạo từ kiểm thử UI. Các trạng thái theo ngày bên dưới là snapshots.
 
@@ -305,7 +307,7 @@ Source codex/security-center/master35db810 + working changes, chưa commit/push.
 
 Source master35db810 đã merge PR#4; source snapshots trước publication giữ lịch sử.
 Setup portable và current security/offline/realtime docs được đồng bộ, không sửa business
-logic. [Baseline và backlog nghiệm thu](LOCAL_BASELINE_AND_ROADMAP.md). Kết quả lệnh máy mới xem
+logic. Baseline và backlog nghiệm thu. Kết quả lệnh máy mới xem
 ../evidence/2026-10-12-local-baseline/INDEX.md. Native source mới/provider/public release/video/teamwork
 vẫn là các gates riêng; không suy hoàn tất từ baseline local.
 
@@ -532,8 +534,8 @@ OS denied/cancel chỉ doubles; protected-reader actual file UI/physical/release
 | 24 | Mở khóa/đổi mật khẩu note | 0.5 | ProtectedReader/unlock + PBKDF2/AES-GCM cache/draft | crypto actual + lost ack/account merge/revoke/recovery/TTL/API password-change | Actual cached offline unlock/edit/reload/password reopen/server revalidation/sync PASS | Actual device keys/Sembast offline password unlock/reopen/revalidation/sync PASS debug | Chưa deploy/demo | Chưa quay | Change UI historical; physical/full accessibility/key backup/public/release/video còn thiếu |
 | 25 | Chia sẻ/nhận/quản lý quyền | 0.5 | ShareDialog/ShareSession + owner atomic batch/CAS/journal APIs | evidence/2026-10-02-sharing; direct owner/editor/viewer/stranger/grant/replay tests | Batch/missing email/role dropdown/recipient metadata/revoke/draft recovery actual release | Batch/dropdown/recipient edit/peer viewer-revoke/encrypted offline reopen/new-ID recovery actual debug PASS | Chưa deploy/demo | Chưa quay | Online-only; protected share list Web PASS05/10, mutations historical; full two-device/native protected share/physical/release/HTTPS/video chưa nghiệm thu |
 | 26 | Cộng tác realtime | 0.5 | Authenticated SSE + counters + editor/ProtectedReader frozen base | realtime02/10 + protection05/10; actual peer/API + dirty409 unit | Protected actual clean live update/explicit new-base edit PASS; ordinary historical | Protected actual SSE peer update/edit PASS debug; ordinary reconnect/revoke historical | Chưa deploy/demo | Chưa quay | Revision conflicts, không OT/CRDT; physical/release/load/HTTPS/video còn thiếu |
-| 27 | AI Summary | 0.25 | AiSummaryDialog/AiSession + GeminiProvider + /notes/{id}/ai/summary; ACL/grant/revision; không overwrite | Gemini thật PASS ở API ngày 19/11 với owner/viewer/editor. [Bằng chứng](../evidence/2026-11-19-ai-dotenv/INDEX.md#gemini-thật) | Chrome release local PASS với Gemini thật, tóm tắt/tạo lại đúng hạn nộp và giữ ghi chú gốc | Emulator API 36 debug PASS với Gemini thật, tóm tắt/tạo lại và giữ ghi chú gốc | Chưa deploy/demo | Chưa quay | UI protected với Gemini thật, public Web và Android release chưa chạy. |
-| 28 | AI Q&A có nguồn | 0.25 | AiQuestionsPanel/Source open + /ai/questions/retrieve/Gemini schema/citations + /ai/validate | Gemini thật PASS ở API ngày 19/11, đúng hạn nộp/ngân sách, mở hai nguồn, từ chối khi thiếu dữ liệu hoặc mất quyền. [Bằng chứng](../evidence/2026-11-19-ai-dotenv/INDEX.md#gemini-thật) | Chrome release local PASS với Gemini thật, tổng hợp hai ghi chú và mở đúng nguồn. Ngày 21/11 đã kiểm tra thêm câu hỏi tổng quan ba nguồn và “deadline” khớp “hạn nộp” | Emulator API 36 debug PASS với Gemini thật, tổng hợp hai ghi chú và mở đúng nguồn | Chưa deploy/demo | Chưa quay | Đánh giá prompt injection ở Gemini thật, public Web và Android release chưa chạy. BM25 có giới hạn từ đồng nghĩa. |
+| 27 | AI Summary | 0.25 | AiSummaryDialog/AiSession + GeminiProvider + /notes/{id}/ai/summary; ACL/grant/revision; không overwrite | Gemini thật PASS ở API ngày 19/11 với owner/viewer/editor. Bằng chứng | Chrome release local PASS với Gemini thật, tóm tắt/tạo lại đúng hạn nộp và giữ ghi chú gốc | Emulator API 36 debug PASS với Gemini thật, tóm tắt/tạo lại và giữ ghi chú gốc | Chưa deploy/demo | Chưa quay | UI protected với Gemini thật, public Web và Android release chưa chạy. |
+| 28 | AI Q&A có nguồn | 0.25 | AiQuestionsPanel/Source open + /ai/questions/retrieve/Gemini schema/citations + /ai/validate | Gemini thật PASS ở API ngày 19/11, đúng hạn nộp/ngân sách, mở hai nguồn, từ chối khi thiếu dữ liệu hoặc mất quyền. Bằng chứng | Chrome release local PASS với Gemini thật, tổng hợp hai ghi chú và mở đúng nguồn. Ngày 21/11 đã kiểm tra thêm câu hỏi tổng quan ba nguồn và “deadline” khớp “hạn nộp” | Emulator API 36 debug PASS với Gemini thật, tổng hợp hai ghi chú và mở đúng nguồn | Chưa deploy/demo | Chưa quay | Đánh giá prompt injection ở Gemini thật, public Web và Android release chưa chạy. BM25 có giới hạn từ đồng nghĩa. |
 | 29 | UI/UX/accessibility/adaptive | 0.5 | Shared design_system/prism/localizations; PC/phone DocumentWorkspace; docs/UI_UX_DESIGN | Theme/geometry/200%/privacy/base/draft tests; theme + document evidence09/10 | Actual Chrome rich editor8flows/5viewport/14ảnh PASS09/10; ordering bản sửa xem INDEX | Historical API36 UI/studio/protected/profile; source Quill mới native NOT RUN | Chưa deploy/demo | Chưa quay | NVDA/TalkBack/native IME/physical/FPS current-source/history/deep-link/release-all chưa đủ |
 | 30 | Kiến trúc/state/automated tests | 0.5 | One Flutter core/ChangeNotifier/domain/data/UI; API/vault/schema2/SSE/email/AI/ordering | evidence/2026-10-10-ordering-and-docs/check-with-focus-final.txt; architecture + matrix đồng bộ | Format/analyze sạch/234 Flutter/109 backend PASS10/10; Chrome workspace/ordering scopes riêng | Integration code có; historical actual native PASS; rich editor runtime mới NOT RUN | Chưa deploy/demo | Chưa quay | Clean clone/critical integration source mới/release/full rubric/teamwork còn thiếu |
 | 31 | Offline persistence và sync | 0.5 | Sembast/account vault + encrypted ordinary projection + password cache/draft/immutable ops | performance07/10/rollback/lost ACK/lock/empty projection; protection05/10 | Actual ordinary draft offline reload/restored/same-ID sync PASS debug; protected historical local release | Actual ordinary failed socket65530/platform keys/file close-reopen/reconnect same-ID PASS debug; protected historical | Chưa deploy/demo | Chưa quay | Cold first-load/OS kill/Wi-Fi toggle/quota/eviction/multi-tab/key backup/physical/release còn thiếu |

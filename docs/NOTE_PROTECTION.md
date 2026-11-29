@@ -34,7 +34,7 @@ Enable note chưa có password không cần đoán mật khẩu hiện tại; qu
 
 Note.fromListingJson/toListingJson chỉ giữ public flags trong cache danh sách, kể cả record
 cũ có private metadata. Reader codec đầy đủ vẫn dành cho phiên có grant/password vault.
-Kiểm chứng mới: [PROTECTION_STATUS_FIXES.md](PROTECTION_STATUS_FIXES.md).
+Kiểm chứng mới: PROTECTION_STATUS_FIXES.md.
 
 ## Cache và bản nháp offline
 

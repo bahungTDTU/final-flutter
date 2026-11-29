@@ -65,7 +65,7 @@ HTTPS. Không thể thu hồi ngay dữ liệu đã tải trên thiết bị m�
 
 ## Bằng chứng
 
-Xem [INDEX](../evidence/2026-10-02-realtime/INDEX.md) cho exact commands/date/target/source
+Xem INDEX cho exact commands/date/target/source
 hash và failure→repair. Host106 Flutter/53 backend PASS;5 bài SSE socket localhost thật bao
 gồm owner/editor/viewer/stranger, auth/origin/connection caps, rollback/replay/reconnect,
 lock/session revoke. Android API36 debug real SSE/API/platform key/encrypted Sembast reopen

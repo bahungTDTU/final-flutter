@@ -11,10 +11,9 @@ include: package:flutter_lints/flutter.yaml
 
 analyzer:
   exclude:
-    # Generated harnesses and frozen evidence snapshots are not app sources.
+    # Generated harnesses are not app sources.
     # lib/test/integration_test/test_driver remain covered by analyze and checks.
     - tmp/**
-    - evidence/**
     - build/**
     # Local QA toolchains/pub caches (gitignored) are not app sources.
     - output/**

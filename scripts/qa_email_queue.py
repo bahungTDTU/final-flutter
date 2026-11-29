@@ -60,7 +60,8 @@ def main():
                   'results': ['PASS queued registration + private status + actual TLS receipt',
                               'PASS unverified notes + owner/viewer/editor/stranger ACL',
                               'PASS verify one-time + public reset no-enumeration + session revoke/manual login']}
-        Path('evidence/2026-10-06-email-queue/http.json').write_text(json.dumps(output, indent=2), encoding='utf-8')
+        Path('output/2026-10-06-email-queue').mkdir(parents=True, exist_ok=True)
+        Path('output/2026-10-06-email-queue/http.json').write_text(json.dumps(output, indent=2), encoding='utf-8')
         for line in output['results']:
             print(line)
 
