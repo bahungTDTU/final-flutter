@@ -266,9 +266,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('unlock-note')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Chỉnh sửa'));
-      await tester.tap(find.text('Chỉnh sửa'));
-      await tester.pumpAndSettle();
+      expect(find.text('Chỉnh sửa'), findsNothing);
       await enterDocumentText(
         tester,
         find.byKey(const Key('protected-content-editor')),
@@ -312,7 +310,13 @@ void main() {
     (tester) async {
       final sharedAt = DateTime(2026, 11, 30, 0, 13, 1, 204, 752).toUtc();
       final shareDetails = find.text('Từ Peer owner · 30/11/2026 00:13');
+      var requests = 0;
       final c = controller(MemoryStore(), (request) async {
+        if (request.url.path.endsWith('/edit-requests')) {
+          expect(request.method, 'POST');
+          requests++;
+          return response({'id': 'request', 'status': 'pending'});
+        }
         if (request.url.path.endsWith('/unlock')) {
           return response({'expires_in': 300});
         }
@@ -347,6 +351,14 @@ void main() {
       await tester.tap(find.byKey(const Key('unlock-note')));
       await tester.pumpAndSettle();
       expect(shareDetails, findsOneWidget);
+      expect(requests, 0);
+      final ask = find.text('Yêu cầu quyền chỉnh sửa');
+      await tester.ensureVisible(ask);
+      await tester.tap(ask);
+      await tester.pumpAndSettle();
+      expect(requests, 1);
+      expect(find.text('Đang chờ chủ sở hữu duyệt'), findsOneWidget);
+      expect(find.byKey(const Key('protected-content-editor')), findsNothing);
       expect(find.text('Đã ghim'), findsOneWidget);
       expect(find.byKey(const Key('protected-delete')), findsNothing);
       expect(find.text('Chỉnh sửa'), findsNothing);

@@ -190,6 +190,12 @@ void main() {
       await c.synchronize();
       await tester.pumpAndSettle();
       expect(c.online, false);
+      expect(find.byKey(const Key('protected-content-editor')), findsOneWidget);
+      await tester.tap(find.byTooltip('Khóa lại'));
+      await until(
+        () =>
+            find.byKey(const Key('unlock-note-password')).evaluate().isNotEmpty,
+      );
       await enterNoteField(
         tester,
         find.byKey(const Key('unlock-note-password')),
@@ -197,11 +203,12 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('unlock-note')));
       await until(
-        () => find.byKey(const Key('protected-content')).evaluate().isNotEmpty,
+        () => find
+            .byKey(const Key('protected-content-editor'))
+            .evaluate()
+            .isNotEmpty,
       );
-      await tester.ensureVisible(find.text('Chỉnh sửa'));
-      await tester.tap(find.text('Chỉnh sửa'));
-      await tester.pumpAndSettle();
+      expect(find.text('Chỉnh sửa'), findsNothing);
       await enterNoteField(
         tester,
         find.byKey(const Key('protected-content-editor')),
@@ -233,10 +240,7 @@ void main() {
       await tester.pumpWidget(NoteTogetherApp(controller: c));
       await tester.pumpAndSettle();
       await open();
-      // Reopen starts in reading mode; save status belongs to editing mode.
-      await tester.ensureVisible(find.text('Chỉnh sửa'));
-      await tester.tap(find.text('Chỉnh sửa'));
-      await tester.pumpAndSettle();
+      expect(find.text('Chỉnh sửa'), findsNothing);
       await until(() => find.text('Đã đồng bộ').evaluate().isNotEmpty);
       final freshToken = c.token;
       expect(

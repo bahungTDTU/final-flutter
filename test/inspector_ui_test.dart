@@ -129,9 +129,7 @@ void main() {
       await tester.tap(find.byKey(const Key('unlock-note')));
       await tester.pumpAndSettle();
       expect(find.byType(InspectorSection), findsNWidgets(4));
-      await tester.ensureVisible(find.text('Chỉnh sửa'));
-      await tester.tap(find.text('Chỉnh sửa'));
-      await tester.pumpAndSettle();
+      expect(find.text('Chỉnh sửa'), findsNothing);
       final original = tester.widget<NoteRichTextField>(
         find.byKey(const Key('protected-content-editor')),
       );

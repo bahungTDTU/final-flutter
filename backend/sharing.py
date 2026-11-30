@@ -1,6 +1,8 @@
 """Owner-only share catalogue, atomic batches and revision/idempotency independent of notes."""
 import hashlib
 import json
+from typing import Literal
+from uuid import uuid4
 
 from fastapi import Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -12,6 +14,11 @@ class Recipient(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     email: str = Field(min_length=1, max_length=254)
     role: str = Field(pattern='^(viewer|editor)$')
+
+
+class EditRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    previous_id: str | None = None
 
 
 class ShareOperation(BaseModel):
@@ -63,6 +70,65 @@ def shared_metadata(conn, note, role):
 
 
 def install_share_routes(app, db, authenticate, access, now, validate_session):
+    @app.get('/me/edit-requests')
+    def edit_notifications(response: Response, identity=Depends(authenticate)):
+        response.headers['Cache-Control'] = 'private, no-store'
+        with db() as conn:
+            validate_session(conn, identity)
+            # Offer the owner one request per note at a time. Identity and note
+            # content are fetched only after the note's own access check.
+            rows = conn.execute(
+                "SELECT r.note_id, r.id, r.status FROM edit_requests r JOIN notes n ON n.id=r.note_id "
+                "WHERE n.deleted=0 AND r.user_id=? UNION ALL "
+                "SELECT r.note_id, MIN(r.id), 'review' FROM edit_requests r JOIN notes n ON n.id=r.note_id "
+                "WHERE n.owner_id=? AND n.deleted=0 AND r.status='pending' GROUP BY r.note_id",
+                (identity[0], identity[0]))
+            return [dict(row) for row in rows]
+
+    @app.post('/notes/{note_id}/edit-requests')
+    def request_edit(note_id: str, body: EditRequest, identity=Depends(authenticate)):
+        with db() as conn:
+            _, role = access(conn, note_id, identity)
+            if role != 'viewer':
+                raise HTTPException(403, 'Viewer permission required')
+            key = (note_id, identity[0])
+            old = conn.execute('SELECT id,status FROM edit_requests WHERE note_id=? AND user_id=?', key).fetchone()
+            if old and (old['status'] == 'pending' or body.previous_id != old['id']):
+                return dict(old)
+            request_id = str(uuid4())
+            conn.execute("INSERT INTO edit_requests(note_id,user_id,id,status) VALUES (?,?,?,'pending') "
+                         "ON CONFLICT(note_id,user_id) DO UPDATE SET id=excluded.id,status='pending'", (*key, request_id))
+            return {'id': request_id, 'status': 'pending'}
+
+    @app.get('/notes/{note_id}/edit-requests/{request_id}')
+    def requester(note_id: str, request_id: str, response: Response, identity=Depends(authenticate)):
+        response.headers['Cache-Control'] = 'private, no-store'
+        with db() as conn:
+            access(conn, note_id, identity, 'owner')
+            row = conn.execute("SELECT u.name,u.email FROM edit_requests r JOIN users u ON u.id=r.user_id "
+                               "WHERE r.note_id=? AND r.id=? AND r.status='pending'", (note_id, request_id)).fetchone()
+            if not row:
+                raise HTTPException(404, 'Request unavailable')
+            return dict(row)
+
+    @app.post('/notes/{note_id}/edit-requests/{request_id}/{decision}')
+    def decide_edit(note_id: str, request_id: str, decision: Literal['approve', 'deny'], identity=Depends(authenticate)):
+        with db() as conn:
+            access(conn, note_id, identity, 'owner')
+            row = conn.execute("SELECT user_id FROM edit_requests WHERE id=? AND note_id=? AND status='pending'",
+                               (request_id, note_id)).fetchone()
+            if not row:
+                raise HTTPException(409, 'Request no longer pending')
+            if decision == 'deny':
+                conn.execute("UPDATE edit_requests SET status='denied' WHERE id=?", (request_id,))
+            else:
+                conn.execute("UPDATE shares SET role='editor',seen_at=NULL WHERE note_id=? AND user_id=? AND role='viewer'",
+                             (note_id, row['user_id']))
+                conn.execute('DELETE FROM grants WHERE note_id=? AND session_digest IN '
+                             '(SELECT digest FROM sessions WHERE user_id=?)', (note_id, row['user_id']))
+                touch_shares(conn, note_id)
+            return {'ok': True}
+
     @app.get('/me/share-notifications')
     def notifications(identity=Depends(authenticate)):
         # No identities, timestamps or content, including for protected notes.

@@ -2,6 +2,10 @@
 
 > Các đường dẫn `evidence/...` nhắc trong tài liệu này nằm trong lịch sử Git trước commit dọn repo.
 
+Trên Android 16 API 36 ngày 30/11/2026, `flutter drive --target=integration_test/protected_editing_test.dart --driver=test_driver/integration_test.dart` đạt trên giả lập với FastAPI local. Bài kiểm tra bao gồm tự lưu, chuyển offline khi đang sửa, chủ động khóa và mở lại bằng mật khẩu, đóng/mở kho bản nháp mã hóa và đồng bộ sau khi xác thực lại. Lượt chạy cuối dùng backend thử nghiệm riêng sau một lần ngắt kết nối HTTP.
+
+Ngày 30/11/2026, kiểm tra mục 12, 24 và 25 trên nhánh local `feat/note-edit-requests` từ `12dd1de`. Hai phiên Chrome trên Web release với FastAPI/SQLite local đã chạy luồng xin quyền, từ chối, gửi lại, duyệt và tự lưu với cả ghi chú thường lẫn ghi chú khóa. Với ghi chú khóa, chủ sở hữu gõ ngay sau mở khóa, thư viện ẩn danh tính người xin và người nhận được duyệt phải mở khóa lại. Với ghi chú thường đã đổi phiên bản khi chờ duyệt, người nhận xác nhận phiên bản mới trước khi sửa. `flutter test --no-pub` đạt 395 test, `python -m pytest backend/tests -q` đạt 201 test và `scripts/qa_protected_notes.py` đạt trên bốn vai trò qua HTTP local.
+
 Ngày 29/11/2026, cập nhật mục 12, 15 và 26 từ master `b03f6a2`. Trên Web release và FastAPI/SQLite cục bộ, hai phiên Chrome độc lập của owner và editor hiện đúng hai ảnh hồ sơ. Hai người gõ đồng thời ở đầu và cuối đoạn. Cả hai editor hiển thị `An Middle Binh` trên ghi chú thường và `Owner Middle Editor` trên ghi chú có mật khẩu. Khi chuyển sang tab khác rồi quay lại bằng Chrome có cửa sổ, server nhận yêu cầu khóa và app yêu cầu mật khẩu.
 
 Một phiên Chrome giữ nguyên ghi chú có mật khẩu trong 307 giây, ghi nhận năm lần gia hạn và gõ tiếp thành công. Phiên của editor nhận được phần vừa thêm. `flutter test --no-pub` đạt 395 bài. `python -m pytest backend/tests -q` đạt 183 bài. Test Flutter kiểm tra vị trí con trỏ, bảo toàn định dạng, xử lý 409, gia hạn khi giữ foreground và đóng phiên khi chuyển nền. Test API kiểm tra owner/editor/viewer/stranger và tiến đồng hồ 12 phút để kiểm tra gia hạn cùng giới hạn của phiên bị bỏ quên.

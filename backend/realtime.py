@@ -33,6 +33,9 @@ def install_tracking(conn):
 
     trigger('note_insert', 'INSERT', 'notes', 'SELECT NEW.owner_id AS user_id')
     trigger('note_update', 'UPDATE', 'notes', readers('NEW.id'))
+    for event in ('INSERT', 'UPDATE'):
+        trigger('edit_request_' + event.lower(), event, 'edit_requests',
+                'SELECT owner_id AS user_id FROM notes WHERE id=NEW.note_id UNION SELECT NEW.user_id AS user_id')
     for event, row in [('INSERT', 'NEW'), ('UPDATE', 'NEW'), ('DELETE', 'OLD')]:
         trigger('share_' + event.lower(), event, 'shares',
                 f'{readers(row + ".note_id")} UNION SELECT {row}.user_id AS user_id')

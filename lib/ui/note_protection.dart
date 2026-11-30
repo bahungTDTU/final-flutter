@@ -20,6 +20,7 @@ import 'design_system.dart';
 import 'attachments.dart';
 import 'live_editors.dart';
 import 'sharing.dart';
+import 'edit_request_panel.dart';
 
 enum ProtectionAction { enable, change, disable }
 
@@ -244,7 +245,8 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
       title = TextEditingController(),
       content = TextEditingController();
   final form = GlobalKey<FormState>();
-  bool visible = false, editing = false, allowPop = false, leaving = false;
+  bool visible = false, allowPop = false, leaving = false;
+  bool get editing => reader.canEdit && !reader.requiresReopen;
   Timer? debounce;
   AppController get c => widget.controller;
   @override
@@ -289,7 +291,6 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
   void changed() {
     if (reader.note == null || reader.obscured) {
       debounce?.cancel();
-      editing = false;
       title.clear();
       content.clear();
     } else {
@@ -302,7 +303,6 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
         content,
         reader.draft?['content'] as String? ?? reader.note!.content,
       );
-      if (reader.dirty && reader.canEdit) editing = true;
     }
     if (!reader.active) password.clear();
     if (mounted) setState(() {});
@@ -605,16 +605,12 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
                 document: document,
                 contentFocus: contentFocus,
                 scrollController: documentScroll,
-                readOnly: !editing || !reader.canEdit || reader.requiresReopen,
+                readOnly: !editing,
                 titleKey: Key(
-                  editing && reader.canEdit
-                      ? 'protected-title-editor'
-                      : 'protected-title',
+                  editing ? 'protected-title-editor' : 'protected-title',
                 ),
                 contentKey: Key(
-                  editing && reader.canEdit
-                      ? 'protected-content-editor'
-                      : 'protected-content',
+                  editing ? 'protected-content-editor' : 'protected-content',
                 ),
                 fontSize: c.fontSize,
                 onTitleChanged: () => unawaited(input()),
@@ -636,6 +632,9 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
                       icon: Icons.lock_open_outlined,
                     ),
                     const SizedBox(height: 16),
+                    if (reader.serverGate &&
+                        (note.role == 'viewer' || note.role == 'owner'))
+                      EditRequestPanel(controller: c, note: note),
                     if (reader.error != null)
                       StatusNotice(
                         message: reader.error!,
@@ -773,19 +772,12 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
                             )
                             .toList(),
                       ),
-                    if (reader.canEdit)
+                    if (reader.canEdit && reader.requiresReopen)
                       InspectorAction(
                         primary: true,
-                        onPressed: reader.saving
-                            ? null
-                            : () {
-                                reader.beginFreshEdit();
-                                setState(() => editing = true);
-                              },
+                        onPressed: reader.saving ? null : reader.beginFreshEdit,
                         icon: Icons.edit_outlined,
-                        label: reader.requiresReopen
-                            ? context.tr("Chỉnh sửa phiên bản mới")
-                            : context.tr("Chỉnh sửa"),
+                        label: context.tr("Chỉnh sửa phiên bản mới"),
                       ),
                     if (reader.canEdit && reader.dirty)
                       InspectorAction(

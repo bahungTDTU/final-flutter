@@ -12,6 +12,55 @@ def mutation(base, action='add', **fields):
     return dict(op_id=str(uuid4()), base_revision=base, action=action, **fields)
 
 
+def test_viewer_edit_request_decisions_and_revocation(env):
+    client, _, (owner, viewer, stranger) = env
+    note = make_note(client, owner)
+    url = f'/notes/{note}'
+    requests = url + '/edit-requests'
+    o, v, other = map(headers, (owner, viewer, stranger))
+    member = {'email': viewer['user']['email'], 'role': 'viewer'}
+    client.post(url+'/shares', json=member, headers=o).raise_for_status()
+    client.post(url+'/protection', json={'password':'note-password-123','confirmation':'note-password-123'}, headers=o).raise_for_status()
+    def unlock(h):
+        client.post(url+'/unlock', json={'password':'note-password-123'}, headers=h).raise_for_status()
+    def inbox(h):
+        return client.get('/me/edit-requests', headers=h).json()
+    assert inbox(o) == []
+    assert client.post(requests, json={}, headers=other).status_code == 404
+    assert client.post(requests, json={}, headers=v).status_code == 423
+    unlock(v)
+    first = client.post(requests, json={}, headers=v).json()
+    assert first['status'] == 'pending'
+    assert client.post(requests, json={}, headers=v).json() == first
+    assert inbox(o) == [{'note_id':note, 'id':first['id'], 'status':'review'}]
+    assert inbox(other) == []
+    target = requests + '/' + first['id']
+    assert client.get(target, headers=o).status_code == 423
+    assert client.post(target+'/approve', headers=o).status_code == 423
+    assert client.post(target+'/approve', headers=v).status_code == 403
+    assert client.get(url, headers=v).json()['role'] == 'viewer'
+    unlock(o)
+    assert client.get(target, headers=o).json()['email'] == member['email']
+    client.post(target+'/deny', headers=o).raise_for_status()
+    assert inbox(o) == [] and inbox(v)[0]['status'] == 'denied'
+    assert client.post(requests, json={}, headers=v).json()['status'] == 'denied'
+    second = client.post(requests, json={'previous_id':first['id']}, headers=v).json()
+    assert second['id'] != first['id']
+    assert client.post(target+'/approve', headers=o).status_code == 409
+    client.post(requests+'/'+second['id']+'/approve', headers=o).raise_for_status()
+    assert inbox(o) == inbox(v) == []
+    assert client.get(url, headers=v).status_code == 423
+    unlock(v)
+    assert client.get(url, headers=v).json()['role'] == 'editor'
+    client.post(url+'/shares', json=member, headers=o).raise_for_status()
+    unlock(v)
+    third = client.post(requests, json={}, headers=v).json()
+    client.delete(url+'/shares', headers=o).raise_for_status()
+    client.post(url+'/shares', json=member, headers=o).raise_for_status()
+    assert inbox(o) == inbox(v) == []
+    assert client.post(requests+'/'+third['id']+'/approve', headers=o).status_code == 409
+
+
 def test_batch_owner_catalogue_recipient_metadata_and_roles(env):
     client, _, users = env
     owner, viewer, editor = users
