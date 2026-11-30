@@ -6,6 +6,10 @@ là kiểm tra định kỳ. Một Flutter project và backend local, chưa publ
 
 ## Luồng sử dụng
 
+Người có quyền xem bấm **Yêu cầu quyền chỉnh sửa** trong ghi chú. Chủ sở hữu thấy thông báo trong thư viện và chọn **Xem yêu cầu**. Trong ghi chú, chủ sở hữu xem người gửi rồi chọn **Cho phép chỉnh sửa** hoặc **Từ chối**. Người xem giữ quyền đọc trong lúc chờ và sau khi bị từ chối. Họ có thể gửi lại yêu cầu sau khi bị từ chối.
+
+Với ghi chú khóa, thông báo ngoài thư viện ẩn tiêu đề và danh tính người gửi. Chủ sở hữu mở khóa để duyệt. Sau khi được cấp quyền sửa, người nhận nhập lại mật khẩu ghi chú. Chủ sở hữu và người có quyền sửa có thể gõ ngay sau khi mở khóa.
+
 Ghi chú của mình đã sync → menu Chia sẻ hoặc editor → Chia sẻ ghi chú. Nhập1–20 email mỗi lượt,
 ngăn bởi dòng mới/dấu phẩy/chấm phẩy/khoảng trắng; chọn Chỉ xem hoặc Có thể chỉnh sửa. Email phải
 đã đăng ký; trùng/self/không hợp lệ/chưa đăng ký khiến **toàn bộ batch không được cấp quyền**.

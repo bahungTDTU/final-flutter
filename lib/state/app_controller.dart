@@ -66,6 +66,11 @@ class AppController extends ChangeNotifier {
   final _pendingShareSeen = <String>{};
   final _localShareSeen = <String>{};
   final _lockedUnseenShares = <String>{};
+  Map<String, ({String id, String status})> editRequests = {};
+
+  Iterable<Note> get notesAwaitingApproval => notes.where(
+    (n) => n.role == 'owner' && editRequests[n.id]?.status == 'review',
+  );
 
   bool isShareUnseen(Note note) =>
       note.role != 'owner' &&
@@ -323,6 +328,7 @@ class AppController extends ChangeNotifier {
     _pendingShareSeen.clear();
     _localShareSeen.clear();
     _lockedUnseenShares.clear();
+    editRequests = {};
     notes = [];
     workspace = WorkspaceData();
     pending = [];
@@ -1290,6 +1296,28 @@ class AppController extends ChangeNotifier {
         _lockedUnseenShares.clear();
       }
       final incomingById = {for (final note in incoming) note.id: note};
+      if (incoming.any((n) => n.isShared || n.role == 'viewer')) {
+        try {
+          final rows = await api.call(
+            'GET',
+            '/me/edit-requests',
+            token: sessionToken,
+          ) as List;
+          if (!active()) return;
+          editRequests = {
+            for (final row in rows)
+              row['note_id'] as String: (
+                id: row['id'] as String,
+                status: row['status'] as String,
+              ),
+          };
+        } catch (_) {
+          if (!active()) return;
+          editRequests = {};
+        }
+      } else {
+        editRequests = {};
+      }
       final localStateIds = {
         ...drafts.keys,
         ...conflicts.keys,

@@ -761,6 +761,24 @@ const englishMessages = <String, String>{
   "Thời lượng không hợp lệ.": "Invalid duration.",
   "Thử ghi bản nháp lại": "Retry draft save",
   "Thử lưu lại": "Retry save",
+  "Một ghi chú đã khóa có yêu cầu quyền chỉnh sửa.":
+      "A locked note has an edit request.",
+  "Có yêu cầu quyền chỉnh sửa cho “{0}”.":
+      "Someone requested edit access to “{0}”.",
+  "Xem yêu cầu": "Review request",
+  "Kết nối mạng để duyệt yêu cầu chỉnh sửa.":
+      "Connect to review the edit request.",
+  "Chưa tải được yêu cầu chỉnh sửa.": "Could not load the edit request.",
+  "Chưa cập nhật được yêu cầu. Vui lòng thử lại.":
+      "Could not update the request. Please try again.",
+  "{0} yêu cầu quyền chỉnh sửa.": "{0} requested edit access.",
+  "Cho phép chỉnh sửa": "Allow editing",
+  "Từ chối": "Decline",
+  "Đã xử lý yêu cầu.": "Request resolved.",
+  "Đang tải yêu cầu chỉnh sửa…": "Loading edit request…",
+  "Chủ sở hữu đã từ chối yêu cầu.": "The owner declined your request.",
+  "Đang chờ chủ sở hữu duyệt": "Waiting for owner approval",
+  "Yêu cầu quyền chỉnh sửa": "Request edit access",
   "Thử lại": "Try again",
   "Thử lại thao tác": "Retry operation",
   "Thử từ khóa khác hoặc bỏ bớt nhãn.":

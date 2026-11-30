@@ -11,7 +11,7 @@ số người nhận, danh tính hoặc thời điểm chia sẻ. Unpinned locke
 từ array server, không hiện timestamp; NOTE_LIST_ORDERING.md. Search/filter vẫn loại nội dung note khóa.
 
 Chạm thẻ khóa rồi nhập mật khẩu. Ghi chú giữ mở khi người dùng ở lại màn hình, kể cả khi chỉ đọc. Chuyển tab trình duyệt, sang ứng dụng khác, đóng ghi chú hoặc bấm **Khóa lại** sẽ đóng phiên. Sau mở khóa mới hiển thị nội dung,
-nhãn, shared/pinned/role, người chia sẻ và thời gian nếu có. Owner/editor chọn **Chỉnh sửa**;
+nhãn, shared/pinned/role, người chia sẻ và thời gian nếu có. Owner/editor có thể nhập ngay sau khi mở khóa;
 tiêu đề/nội dung dùng cùng DocumentWorkspace với editor thường, gom lượt sửa trong khoảng 300 ms cho ghi chú chia sẻ đang online, 650 ms cho các trường hợp khác và lưu bản nháp
 mã hóa ngay khi nhập. Owner sửa nhãn/ghim; editor sửa title/content; viewer chỉ đọc. **Đồng bộ bản nháp**
 retry khi có kết nối/grant. Không đưa protected content/draft/operation vào notes/drafts/outbox

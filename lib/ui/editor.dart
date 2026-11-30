@@ -15,6 +15,7 @@ import 'language_picker.dart';
 import 'palette_picker.dart';
 import 'attachments.dart';
 import 'sharing.dart';
+import 'edit_request_panel.dart';
 import 'ai.dart';
 import 'note_text_field.dart';
 import 'writing_studio.dart';
@@ -655,6 +656,10 @@ class _EditorScreenState extends State<EditorScreen>
           leading: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (note != null &&
+                  !note.locked &&
+                  (note.role == 'viewer' || note.role == 'owner'))
+                EditRequestPanel(controller: c, note: note),
               if (focusMode) ...[
                 FocusBar(session: focusSession),
                 const SizedBox(height: 16),

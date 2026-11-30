@@ -40,6 +40,16 @@ CREATE TABLE IF NOT EXISTS shares (
  role TEXT NOT NULL CHECK(role IN ('viewer','editor')), shared_at TEXT NOT NULL, seen_at TEXT NULL,
  PRIMARY KEY(note_id,user_id)
 );
+CREATE TABLE IF NOT EXISTS edit_requests (
+ id TEXT NOT NULL UNIQUE, note_id TEXT NOT NULL, user_id TEXT NOT NULL,
+ status TEXT NOT NULL CHECK(status IN ('pending','denied')),
+ PRIMARY KEY(note_id,user_id),
+ FOREIGN KEY(note_id,user_id) REFERENCES shares(note_id,user_id) ON DELETE CASCADE
+);
+CREATE TRIGGER IF NOT EXISTS clear_edit_request_on_role_change AFTER UPDATE OF role ON shares
+WHEN OLD.role != NEW.role BEGIN
+ DELETE FROM edit_requests WHERE note_id=NEW.note_id AND user_id=NEW.user_id;
+END;
 CREATE TABLE IF NOT EXISTS grants (
  session_digest TEXT NOT NULL REFERENCES sessions(digest) ON DELETE CASCADE,
  note_id TEXT NOT NULL REFERENCES notes(id), version INTEGER NOT NULL, expires REAL NOT NULL,

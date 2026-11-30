@@ -133,6 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
     c.emailDelivery,
     c.recoveries.length,
     c.unseenSharedCount,
+    for (final n in c.notesAwaitingApproval) ('edit-request', n.id),
     c.protectedVaults.values.any((v) => v['dirty'] == true),
     for (final id in c.drafts.keys) ('draft', id),
     for (final id
@@ -856,6 +857,29 @@ class _HomeScreenState extends State<HomeScreen> {
                                                     height: small ? 8 : 12,
                                                   ),
                                                   filterToolbar(small, sidebar),
+                                                  for (final n
+                                                      in c.notesAwaitingApproval)
+                                                    StatusNotice(
+                                                      icon: Icons
+                                                          .edit_notifications_outlined,
+                                                      message: n.locked
+                                                          ? context.tr(
+                                                              'Một ghi chú đã khóa có yêu cầu quyền chỉnh sửa.',
+                                                            )
+                                                          : context.tr(
+                                                              'Có yêu cầu quyền chỉnh sửa cho “{0}”.',
+                                                              [n.title],
+                                                            ),
+                                                      action: TextButton(
+                                                        onPressed: () =>
+                                                            open(note: n),
+                                                        child: Text(
+                                                          context.tr(
+                                                            'Xem yêu cầu',
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
                                                   if (c.drafts.isNotEmpty)
                                                     Wrap(
                                                       spacing: 8,

@@ -123,7 +123,10 @@ appear in the editor toolbar. While online, the client groups edits made
 within about 300 ms and merges changes to the title and formatted body from
 the same base revision. If two people rewrite the same passage, it preserves
 the draft for the user to resolve. This also applies to shared locked notes
-after unlocking.
+after unlocking. Owners and editors can type immediately after unlocking.
+Viewers can request edit access. The owner sees an in-app notice and can
+approve or decline. For a locked note, the owner unlocks it to review the
+request. After approval, the recipient unlocks again to start editing.
 Preferences use a separate outbox, field-level server merges, and operation
 IDs. Last-server-accepted behavior for preferences does not apply to notes.
 
