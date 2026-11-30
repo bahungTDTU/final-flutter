@@ -83,13 +83,6 @@ class _AiQuestionsPanelState extends State<AiQuestionsPanel>
           eyebrow: context.tr("Trợ lý ghi chú"),
           accent: 2,
         ),
-        const SizedBox(height: 16),
-        StatusNotice(
-          message: context.tr(
-            "Nội dung liên quan sẽ được gửi tới Gemini. Với free tier, Google có thể dùng dữ liệu để cải thiện sản phẩm. Chỉ gửi nội dung phù hợp.",
-          ),
-          icon: Icons.info_outline,
-        ),
         if (session.available == false) ...[
           const SizedBox(height: 12),
           StatusNotice(
@@ -286,13 +279,7 @@ class _AiSummaryDialogState extends State<AiSummaryDialog>
             const SizedBox(height: 12),
             Text(
               context.tr(
-                "Gemini đọc phiên bản đã đồng bộ. Tóm tắt không ghi đè nội dung gốc và không được lưu vào ghi chú.",
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              context.tr(
-                "Nội dung sẽ được gửi tới Google. Free tier có thể dùng dữ liệu để cải thiện sản phẩm; hãy dùng ghi chú phù hợp.",
+                "Tóm tắt không ghi đè nội dung gốc và không được lưu vào ghi chú.",
               ),
             ),
             if (session.available == false) ...[
