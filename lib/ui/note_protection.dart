@@ -689,7 +689,7 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
                           note.sharedByName ??
                               note.sharedByEmail ??
                               context.tr("Chủ sở hữu"),
-                          note.sharedAt ?? '',
+                          sharingDate(note.sharedAt ?? ''),
                         ]),
                       ),
                     if (!widget.recoveryMode && note.role == 'owner') ...[
