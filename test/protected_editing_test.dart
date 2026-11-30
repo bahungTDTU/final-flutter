@@ -310,6 +310,8 @@ void main() {
   testWidgets(
     'Protected viewer keeps metadata visible after unlock and has no mutation controls',
     (tester) async {
+      final sharedAt = DateTime(2026, 11, 30, 0, 13, 1, 204, 752).toUtc();
+      final shareDetails = find.text('Từ Peer owner · 30/11/2026 00:13');
       final c = controller(MemoryStore(), (request) async {
         if (request.url.path.endsWith('/unlock')) {
           return response({'expires_in': 300});
@@ -318,7 +320,7 @@ void main() {
         return response({
           ...serverNote(role: 'viewer'),
           'shared_by': {'name': 'Peer owner'},
-          'shared_at': '2026-10-05',
+          'shared_at': sharedAt.toIso8601String(),
         });
       });
       c.notes = [
@@ -344,11 +346,15 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('unlock-note')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Peer owner'), findsOneWidget);
+      expect(shareDetails, findsOneWidget);
       expect(find.text('Đã ghim'), findsOneWidget);
       expect(find.byKey(const Key('protected-delete')), findsNothing);
       expect(find.text('Chỉnh sửa'), findsNothing);
       expect(find.text('Xem đính kèm'), findsOneWidget);
+      await tester.tap(find.byTooltip('Khóa lại'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('unlock-note-password')), findsOneWidget);
+      expect(shareDetails, findsNothing);
       await tester.pumpWidget(const SizedBox());
       c.dispose();
     },
