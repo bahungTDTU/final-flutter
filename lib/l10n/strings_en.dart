@@ -339,7 +339,8 @@ const englishMessages = <String, String>{
       "Invalid NoteTogether file (1–50 notes).",
   "File vượt quá 5 MiB.": "The file exceeds 5 MiB.",
   "File xuất không mã hóa. Chỉ chứa tên và nội dung của ghi chú chưa khóa; không gồm tệp đính kèm.": "The export is unencrypted. It contains only titles and content of unlocked notes, without attachments.",
-  "Gemini đọc phiên bản đã đồng bộ. Tóm tắt không ghi đè nội dung gốc và không được lưu vào ghi chú.": "Gemini reads the synced version. Summaries do not overwrite or become part of the original note.",
+  "Tóm tắt không ghi đè nội dung gốc và không được lưu vào ghi chú.":
+      "Summaries do not overwrite or become part of the original note.",
   "Ghi chép Cornell": "Cornell notes",
   "Ghi chú": "Notes",
   "Ghi chú bạn mở sẽ xuất hiện ở đây. Ghi chú khóa và mất quyền luôn được ẩn.": "Notes you open appear here. Locked notes and notes you can no longer access are hidden.",
@@ -615,8 +616,6 @@ const englishMessages = <String, String>{
   "Nếu email có tài khoản, yêu cầu gửi mã đã được ghi nhận. Kiểm tra hộp thư và spam.": "If an account exists for this email, a code request was recorded. Check your inbox and spam.",
   "Nội dung": "Content",
   "Nội dung khởi đầu (Markdown)": "Starter content (Markdown)",
-  "Nội dung liên quan sẽ được gửi tới Gemini. Với free tier, Google có thể dùng dữ liệu để cải thiện sản phẩm. Chỉ gửi nội dung phù hợp.": "Relevant content will be sent to Gemini. On the free tier, Google may use it to improve its products. Only send suitable content.",
-  "Nội dung sẽ được gửi tới Google. Free tier có thể dùng dữ liệu để cải thiện sản phẩm; hãy dùng ghi chú phù hợp.": "Content will be sent to Google. The free tier may use data to improve its products. Use suitable notes.",
   "Nội dung và định dạng vượt giới hạn lưu. Hãy chia thành ghi chú nhỏ hơn.": "Content and formatting exceed the storage limit. Split this into smaller notes.",
   "Nội dung đã che khi ứng dụng ra nền. Kiểm tra lại khi trở về.": "Content was hidden when the app went into the background. Check access when you return.",
   "Nội dung đã được che.": "Content is hidden.",
@@ -643,7 +642,6 @@ const englishMessages = <String, String>{
   "Phiên tập trung": "Focus session",
   "Phiên tập trung hoàn tất": "Focus session complete",
   "Phiên tập trung · {0}": "Focus session · {0}",
-  "Ghi chú vẫn mở khi bạn ở đây và khóa lại khi bạn rời ứng dụng hoặc chuyển tab.": "This note stays unlocked here and locks when you leave the app or switch tabs.",
   "Đang chỉnh sửa: {0}": "Editing now: {0}",
   "Phiên xem đã đóng": "Reader session closed",
   "Phiên đã đóng hoặc ứng dụng đang ở nền.":

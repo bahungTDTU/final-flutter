@@ -542,16 +542,14 @@ class _ProtectedNoteScreenState extends State<ProtectedNoteScreen>
                       context.tr("Mở khóa để tiếp tục"),
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      widget.recoveryMode
-                          ? context.tr(
-                              "Nhập mật khẩu từng dùng cho bản nháp cục bộ. Không cấp quyền lên máy chủ.",
-                            )
-                          : context.tr(
-                              "Ghi chú vẫn mở khi bạn ở đây và khóa lại khi bạn rời ứng dụng hoặc chuyển tab.",
-                            ),
-                    ),
+                    if (widget.recoveryMode) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        context.tr(
+                          "Nhập mật khẩu từng dùng cho bản nháp cục bộ. Không cấp quyền lên máy chủ.",
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     Form(
                       key: form,
